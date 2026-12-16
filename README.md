@@ -1,62 +1,96 @@
-# WebTV
+# Web TV + Web Radio — École AFRAM
 
-A lightweight TV player that runs in the browser. Pick a channel from the list, zap with the arrow keys or type a channel number like on a remote, and import your own channels from an M3U playlist.
+La page de l'école qui réunit les vidéos sous-titrées et les podcasts du studio étudiant. Premier thème : *« Que deviennent les ordinateurs que nous remplaçons ? »*
 
-It's plain HTML, CSS and JavaScript: no build step and no backend.
+La page a quatre onglets :
 
-## Features
+- **Web TV** : les vidéos (L'agenda AFRAM, Projets en images, la table ronde), avec sous-titres.
+- **Web Radio** : les entretiens « Une question, un métier » et le podcast de la table ronde, avec chapitres cliquables.
+- **Programmes** : la grille du mois pilote (4 semaines, 11 émissions) et ce qui est déjà publié.
+- **Le projet** : le studio, les publics et le circuit de validation.
 
-- **Live and on-demand streams**: HLS (`.m3u8`) through the bundled [hls.js](https://github.com/video-dev/hls.js) (native playback on iOS Safari), plus MP4 and WebM.
-- **Channel list** with numbers, logos, groups, search and a group filter.
-- **Favorites** (★) and a *Favorites* view.
-- **M3U import** from a file or a URL. `tvg-logo`, `group-title` and `#EXTGRP` are read.
-- **Add, remove and reset** channels. Everything is saved in your browser's `localStorage`.
-- **Remote-style keyboard controls** and an on-screen channel banner.
-- **Deep links**: `index.html#ch=3` opens channel 3. The last channel you watched resumes on your next visit.
-- Responsive layout for phones and tablets.
+C'est une page statique en HTML, CSS et JavaScript, sans compilation ni serveur applicatif. Elle charge seulement ses propres fichiers, sans script ni police externes.
 
-## Run it
+## Voir la page
 
-Serve the folder with any static web server:
+Dans le dossier du projet :
 
 ```sh
 python3 -m http.server 8000
-# then open http://localhost:8000
 ```
 
-You can also host it as-is on GitHub Pages, Netlify, Vercel or any static host.
+puis ouvrir http://localhost:8000. Ouvrir `index.html` directement depuis le disque ne suffit pas : le navigateur bloque alors les sous-titres.
 
-## Keyboard shortcuts
+Pour la mettre en ligne, copier le dossier sur n'importe quel hébergement de fichiers statiques : le serveur web de l'école, GitHub Pages, Netlify, etc.
 
-| Key | Action |
-| --- | --- |
-| `↑` / `↓`, `PgUp` / `PgDn` | Previous / next channel |
-| `0`–`9` | Type a channel number (`Enter` to jump right away) |
-| `Backspace` | Back to the last channel |
-| `Space` | Play / pause |
-| `M` | Mute |
-| `F` | Fullscreen |
-| `L` | Show / hide the channel list |
-| `*` | Favorite the current channel |
-| `I` | Show channel info |
-| `/` | Search |
-| `?` | Help |
+## Publier une émission
 
-## Channels
+Tout se règle dans **`programmes.js`**. Tant qu'une émission n'a pas de fichier, elle apparaît « À venir » et ne peut pas être lue.
 
-The default line-up in [`channels.js`](channels.js) uses public demo and test streams, so the app works out of the box. To make it your own, do one of these:
+1. Déposer le fichier dans le dossier `media/`, ou sur l'hébergement vidéo de l'école.
+2. Dans `programmes.js`, trouver l'émission (par exemple `id: "s1-question"`) et renseigner son adresse :
 
-- edit `channels.js` (`name`, `url`, `group`, optional `logo`), or
-- use **Import M3U** / **+ Add channel** in the app.
+   | Champ       | Pour                    | Formats                                   |
+   |-------------|-------------------------|-------------------------------------------|
+   | `video`     | Web TV                  | MP4, WebM, ou flux HLS `.m3u8`            |
+   | `subtitles` | sous-titres de la vidéo | WebVTT `.vtt`                             |
+   | `poster`    | image avant lecture     | JPG, PNG (facultatif)                     |
+   | `audio`     | Web Radio et podcast    | MP3, M4A, OGG                             |
 
-Only add streams you have the right to watch. Some stream servers don't send CORS headers, which browsers need for HLS playback and for importing a playlist by URL. If a URL import fails, download the playlist and import the file instead.
+   ```js
+   audio: "media/s1-question.mp3",
+   ```
 
-## Files
+3. Publier les fichiers modifiés. L'émission devient lisible et le compteur de l'onglet Programmes avance.
 
-| File | Purpose |
-| --- | --- |
-| `index.html` | Page layout and dialogs |
-| `styles.css` | Styling |
-| `app.js` | Player, channel list, M3U parser, keyboard controls |
-| `channels.js` | Default channel list |
-| `vendor/hls.min.js` | hls.js 1.7.5 (Apache-2.0, see `vendor/hls.js.LICENSE`) |
+La publication suit le circuit prévu : fiche sources, accord des invités, vérification par l'enseignant, validation par le référent de l'école.
+
+### Sous-titres
+
+Un fichier WebVTT commence par `WEBVTT`, puis une réplique par bloc :
+
+```
+WEBVTT
+
+00:00:00.000 --> 00:00:04.000
+Bonjour et bienvenue dans l'agenda AFRAM.
+```
+
+Si les sous-titres sont sur un autre serveur que la page, ce serveur doit autoriser l'accès (en-tête `Access-Control-Allow-Origin`), pour le fichier `.vtt` **et** pour la vidéo. Le plus simple : mettre les deux dans `media/`.
+
+### Chapitres
+
+Pour les entretiens radio, `chapters` donne le début de chaque partie, en secondes. Ils reprennent le déroulé de 10 minutes du dossier (0, 1, 4, 7 et 9 minutes) et peuvent être ajustés au montage réel. Pour que les chapitres fonctionnent, le serveur qui héberge l'audio doit permettre de se déplacer dans le fichier (requêtes partielles, ce que font les serveurs web courants).
+
+## Réglages
+
+En haut de `programmes.js`, dans `AFRAM_CONFIG` :
+
+- **`pilotStart`** : date du premier lundi du mois pilote, par exemple `"2027-01-04"`. Les dates de diffusion s'affichent alors à côté de chaque émission. Avec `null`, la page indique seulement la semaine et le jour.
+- **`live.url`** : adresse d'un flux HLS `.m3u8` pour l'option B (studio avec direct). Une entrée « Direct » apparaît en tête de la Web TV. Vide = pas de direct.
+- **`questionsEmail`** : adresse de l'école qui reçoit les questions du public pour les invités. Un bouton « Poser une question » apparaît sur les entretiens. Vide = pas de bouton.
+
+Les titres, les invités, les questions des étudiants et les descriptions de chaque émission se modifient au même endroit.
+
+## Raccourcis clavier
+
+| Touche     | Action                          |
+|------------|---------------------------------|
+| Espace     | lecture / pause                 |
+| ↑ / ↓      | émission précédente / suivante  |
+| M          | couper le son                   |
+| F          | plein écran (Web TV)            |
+
+Chaque émission a sa propre adresse (`#tv/s1-agenda`, `#radio/s1-question`), que l'on peut partager.
+
+## Fichiers
+
+```
+index.html       la page
+styles.css       la mise en forme (couleurs AFRAM)
+app.js           le lecteur, les listes et la grille
+programmes.js    la programmation et les réglages
+assets/          le logo de l'école
+media/           les vidéos, sons et sous-titres publiés
+vendor/          hls.js, pour lire les flux .m3u8 (licence Apache-2.0)
+```

@@ -1,345 +1,48 @@
-/* WebTV — a lightweight browser TV player.
+/* Web TV + Web Radio de l'École AFRAM.
  *
- * Plays HLS (.m3u8) streams through hls.js (loaded on demand) or natively on
- * Safari, and plain MP4/WebM through the <video> element. Channels, favorites
- * and the last-watched channel are kept in localStorage.
+ * Page statique : la programmation vient de programmes.js. Les vidéos (MP4,
+ * WebM ou HLS via hls.js) sont lues dans la Web TV, les fichiers audio dans la
+ * web radio. Une émission sans fichier est affichée « À venir ».
  */
 (function () {
   "use strict";
 
   const HLS_SRC = "vendor/hls.min.js"; // hls.js, Apache-2.0 (vendor/hls.js.LICENSE)
-  const STORE = {
-    channels: "webtv.channels",
-    favorites: "webtv.favorites",
-    last: "webtv.last",
-    volume: "webtv.volume",
-    sidebar: "webtv.sidebar",
-  };
-  const FAV_GROUP = "__favorites__";
-  const ALL_GROUP = "__all__";
+  const DAY_OFFSET = { lundi: 0, mardi: 1, mercredi: 2, jeudi: 3, vendredi: 4, samedi: 5, dimanche: 6 };
+  const VIEWS = ["tv", "radio", "programmes", "projet"];
+  const LIVE_ID = "direct";
 
-  // ---------- DOM ----------
   const $ = (id) => document.getElementById(id);
-  const el = {
-    app: $("app"),
-    list: $("channel-list"),
-    search: $("search"),
-    group: $("group-filter"),
-    video: $("video"),
-    player: $("player"),
-    osd: $("osd"),
-    osdNum: $("osd-num"),
-    osdName: $("osd-name"),
-    osdGroup: $("osd-group"),
-    digits: $("digit-entry"),
-    status: $("status"),
-    statusText: $("status-text"),
-    spinner: $("spinner"),
-    npLogo: $("np-logo"),
-    npTitle: $("np-title"),
-    npSub: $("np-sub"),
-    btnFav: $("btn-fav"),
-    dlgAdd: $("dlg-add"),
-    formAdd: $("form-add"),
-    addError: $("add-error"),
-    dlgImport: $("dlg-import"),
-    formImport: $("form-import"),
-    importError: $("import-error"),
-    dlgHelp: $("dlg-help"),
-  };
+  const config = window.AFRAM_CONFIG || {};
+  const emissions = window.AFRAM_EMISSIONS || {};
 
-  // ---------- Storage helpers ----------
-  function load(key, fallback) {
-    try {
-      const raw = localStorage.getItem(key);
-      return raw === null ? fallback : JSON.parse(raw);
-    } catch (_) {
-      return fallback;
-    }
-  }
-  function save(key, value) {
-    try {
-      localStorage.setItem(key, JSON.stringify(value));
-    } catch (_) {
-      /* storage full or disabled: keep working in memory */
-    }
-  }
-
-  // ---------- URL / channel validation ----------
+  // ---------- Helpers ----------
   function safeUrl(value) {
-    if (typeof value !== "string" || !value.trim()) return null;
+    if (typeof value !== "string" || !value.trim()) return "";
     try {
       const u = new URL(value.trim(), location.href);
-      return u.protocol === "https:" || u.protocol === "http:" ? u.href : null;
+      return u.protocol === "https:" || u.protocol === "http:" ? u.href : "";
     } catch (_) {
-      return null;
+      return "";
     }
   }
 
-  function cleanText(value, max) {
-    return String(value == null ? "" : value).replace(/\s+/g, " ").trim().slice(0, max);
-  }
-
-  function normalizeChannel(c) {
-    if (!c || typeof c !== "object") return null;
-    const url = safeUrl(c.url);
-    const name = cleanText(c.name, 120);
-    if (!url || !name) return null;
-    return {
-      name,
-      url,
-      group: cleanText(c.group, 60) || "Other",
-      logo: safeUrl(c.logo) || "",
-    };
-  }
-
-  function normalizeList(list) {
-    if (!Array.isArray(list)) return [];
-    return list.map(normalizeChannel).filter(Boolean);
-  }
-
-  // ---------- State ----------
-  const state = {
-    channels: [],
-    favorites: new Set(load(STORE.favorites, []).filter((u) => typeof u === "string")),
-    current: -1,
-    previous: -1,
-    hls: null,
-    hlsLoading: null,
-    playToken: 0,
-    osdTimer: 0,
-    digitBuffer: "",
-    digitTimer: 0,
-  };
-
-  function defaultChannels() {
-    return normalizeList(window.WEBTV_DEFAULT_CHANNELS || []);
-  }
-
-  const stored = load(STORE.channels, null);
-  state.channels = stored ? normalizeList(stored) : defaultChannels();
-  if (!state.channels.length) state.channels = defaultChannels();
-
-  function persistChannels() {
-    save(STORE.channels, state.channels);
-  }
-  function persistFavorites() {
-    save(STORE.favorites, Array.from(state.favorites));
-  }
-
-  // ---------- M3U parsing ----------
-  function parseM3U(text) {
-    const lines = String(text).split(/\r?\n/);
-    const out = [];
-    let pending = null;
-    let pendingGroup = "";
-
-    for (const rawLine of lines) {
-      const line = rawLine.trim();
-      if (!line) continue;
-
-      if (line.startsWith("#EXTINF")) {
-        const attrs = {};
-        const attrRe = /([\w-]+)="([^"]*)"/g;
-        let m;
-        while ((m = attrRe.exec(line))) attrs[m[1].toLowerCase()] = m[2];
-        const comma = line.lastIndexOf(",");
-        const title = comma >= 0 ? line.slice(comma + 1) : "";
-        pending = {
-          name: title || attrs["tvg-name"] || "",
-          logo: attrs["tvg-logo"] || "",
-          group: attrs["group-title"] || "",
-        };
-      } else if (line.startsWith("#EXTGRP:")) {
-        pendingGroup = line.slice(8);
-      } else if (line.startsWith("#")) {
-        continue;
-      } else {
-        const entry = pending || { name: "", logo: "", group: "" };
-        if (!entry.group && pendingGroup) entry.group = pendingGroup;
-        if (!entry.name) entry.name = line.split("/").pop() || "Channel";
-        entry.url = line;
-        const ch = normalizeChannel(entry);
-        if (ch) out.push(ch);
-        pending = null;
-        pendingGroup = "";
-      }
+  function h(tag, props, ...children) {
+    const node = document.createElement(tag);
+    for (const [k, v] of Object.entries(props || {})) {
+      if (v == null || v === false) continue;
+      if (k === "class") node.className = v;
+      else if (k === "dataset") Object.assign(node.dataset, v);
+      else if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
+      else node.setAttribute(k, v === true ? "" : v);
     }
-    return out;
-  }
-
-  // ---------- Rendering ----------
-  function groups() {
-    const set = new Set(state.channels.map((c) => c.group));
-    return Array.from(set).sort((a, b) => a.localeCompare(b));
-  }
-
-  function renderGroups() {
-    const prev = el.group.value || ALL_GROUP;
-    el.group.textContent = "";
-    const opts = [
-      [ALL_GROUP, `All channels (${state.channels.length})`],
-      [FAV_GROUP, `★ Favorites (${state.channels.filter((c) => state.favorites.has(c.url)).length})`],
-      ...groups().map((g) => [g, g]),
-    ];
-    for (const [value, label] of opts) {
-      const o = document.createElement("option");
-      o.value = value;
-      o.textContent = label;
-      el.group.appendChild(o);
+    for (const c of children.flat()) {
+      if (c == null || c === false) continue;
+      node.append(c instanceof Node ? c : document.createTextNode(String(c)));
     }
-    el.group.value = opts.some(([v]) => v === prev) ? prev : ALL_GROUP;
+    return node;
   }
 
-  function visibleIndexes() {
-    const q = el.search.value.trim().toLowerCase();
-    const g = el.group.value || ALL_GROUP;
-    const result = [];
-    state.channels.forEach((c, i) => {
-      if (g === FAV_GROUP && !state.favorites.has(c.url)) return;
-      if (g !== FAV_GROUP && g !== ALL_GROUP && c.group !== g) return;
-      if (q && !(`${i + 1} ${c.name} ${c.group}`.toLowerCase().includes(q))) return;
-      result.push(i);
-    });
-    return result;
-  }
-
-  function renderList() {
-    el.list.textContent = "";
-    const idxs = visibleIndexes();
-
-    if (!idxs.length) {
-      const li = document.createElement("li");
-      li.className = "channel-list__empty";
-      li.textContent = state.channels.length ? "No channels match." : "No channels yet. Add one or import a playlist.";
-      el.list.appendChild(li);
-      return;
-    }
-
-    const frag = document.createDocumentFragment();
-    for (const i of idxs) {
-      const c = state.channels[i];
-      const li = document.createElement("li");
-      li.className = "channel";
-      li.dataset.index = String(i);
-      li.setAttribute("role", "option");
-      li.tabIndex = 0;
-      li.setAttribute("aria-selected", String(i === state.current));
-      if (i === state.current) li.classList.add("is-active");
-
-      const num = document.createElement("span");
-      num.className = "channel__num";
-      num.textContent = String(i + 1);
-
-      const logo = document.createElement("span");
-      logo.className = "channel__logo";
-      if (c.logo) {
-        const img = document.createElement("img");
-        img.src = c.logo;
-        img.alt = "";
-        img.loading = "lazy";
-        img.referrerPolicy = "no-referrer";
-        img.addEventListener("error", () => img.remove(), { once: true });
-        logo.appendChild(img);
-      }
-      logo.dataset.initial = c.name.charAt(0).toUpperCase();
-
-      const meta = document.createElement("span");
-      meta.className = "channel__meta";
-      const name = document.createElement("span");
-      name.className = "channel__name";
-      name.textContent = c.name;
-      const group = document.createElement("span");
-      group.className = "channel__group";
-      group.textContent = c.group;
-      meta.append(name, group);
-
-      const fav = document.createElement("button");
-      fav.className = "channel__fav";
-      fav.dataset.action = "fav";
-      fav.title = "Favorite";
-      fav.setAttribute("aria-label", `Toggle favorite for ${c.name}`);
-      fav.textContent = state.favorites.has(c.url) ? "★" : "☆";
-      if (state.favorites.has(c.url)) fav.classList.add("is-on");
-
-      const del = document.createElement("button");
-      del.className = "channel__del";
-      del.dataset.action = "delete";
-      del.title = "Remove channel";
-      del.setAttribute("aria-label", `Remove ${c.name}`);
-      del.textContent = "×";
-
-      li.append(num, logo, meta, fav, del);
-      frag.appendChild(li);
-    }
-    el.list.appendChild(frag);
-  }
-
-  function renderNowPlaying() {
-    const c = state.channels[state.current];
-    if (!c) {
-      el.npTitle.textContent = "No channel selected";
-      el.npSub.textContent = "Pick a channel from the list to start watching.";
-      el.npLogo.hidden = true;
-      el.btnFav.textContent = "☆";
-      el.btnFav.classList.remove("is-on");
-      document.title = "WebTV";
-      return;
-    }
-    el.npTitle.textContent = `${state.current + 1} · ${c.name}`;
-    el.npSub.textContent = c.group;
-    if (c.logo) {
-      el.npLogo.src = c.logo;
-      el.npLogo.hidden = false;
-    } else {
-      el.npLogo.hidden = true;
-      el.npLogo.removeAttribute("src");
-    }
-    const fav = state.favorites.has(c.url);
-    el.btnFav.textContent = fav ? "★" : "☆";
-    el.btnFav.classList.toggle("is-on", fav);
-    document.title = `${c.name} — WebTV`;
-  }
-
-  function renderAll() {
-    renderGroups();
-    renderList();
-    renderNowPlaying();
-  }
-
-  function scrollActiveIntoView() {
-    const active = el.list.querySelector(".channel.is-active");
-    if (active) active.scrollIntoView({ block: "nearest" });
-  }
-
-  // ---------- Status / OSD ----------
-  function showStatus(text, { spinner = false, clickToPlay = false } = {}) {
-    el.status.hidden = false;
-    el.statusText.textContent = text;
-    el.spinner.hidden = !spinner;
-    el.status.classList.toggle("is-clickable", clickToPlay);
-  }
-  function hideStatus() {
-    el.status.hidden = true;
-    el.status.classList.remove("is-clickable");
-  }
-
-  function showOsd() {
-    const c = state.channels[state.current];
-    if (!c) return;
-    el.osdNum.textContent = String(state.current + 1);
-    el.osdName.textContent = c.name;
-    el.osdGroup.textContent = c.group;
-    el.osd.hidden = false;
-    el.osd.classList.remove("is-fading");
-    clearTimeout(state.osdTimer);
-    state.osdTimer = setTimeout(() => {
-      el.osd.classList.add("is-fading");
-      state.osdTimer = setTimeout(() => (el.osd.hidden = true), 400);
-    }, 3000);
-  }
-
-  // ---------- Playback ----------
   function isHls(url) {
     try {
       return /\.m3u8?$/i.test(new URL(url).pathname);
@@ -348,24 +51,250 @@
     }
   }
 
+  function plural(n, one, many) {
+    return `${n} ${n <= 1 ? one : many}`;
+  }
+
+  function formatTime(sec) {
+    const m = Math.floor(sec / 60);
+    const s = Math.floor(sec % 60);
+    return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+  }
+
+  // ---------- Data ----------
+  const pilotStart = (() => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(config.pilotStart || "");
+    return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : null;
+  })();
+
+  const episodes = (window.AFRAM_EPISODES || [])
+    .filter((e) => e && typeof e.id === "string" && /^[\w-]+$/.test(e.id))
+    .map((e) => ({
+      ...e,
+      hasVideoSlot: Object.prototype.hasOwnProperty.call(e, "video"),
+      hasAudioSlot: Object.prototype.hasOwnProperty.call(e, "audio"),
+      videoUrl: safeUrl(e.video),
+      audioUrl: safeUrl(e.audio),
+      subtitlesUrl: safeUrl(e.subtitles),
+      posterUrl: safeUrl(e.poster),
+      chapters: Array.isArray(e.chapters) ? e.chapters.filter((c) => c && Number.isFinite(c.at) && c.title) : [],
+    }));
+
+  const liveUrl = safeUrl(config.live && config.live.url);
+  const live = liveUrl
+    ? {
+        id: LIVE_ID,
+        live: true,
+        title: (config.live && config.live.title) || "Direct AFRAM",
+        description: (config.live && config.live.description) || "",
+        videoUrl: liveUrl,
+      }
+    : null;
+
+  const byId = new Map(episodes.map((e) => [e.id, e]));
+  const tvEpisodes = episodes.filter((e) => e.hasVideoSlot);
+  const radioEpisodes = episodes.filter((e) => e.hasAudioSlot);
+  const isPublished = (e) => !!(e.videoUrl || e.audioUrl);
+
+  function dateOf(ep) {
+    if (!pilotStart || !ep.week) return null;
+    const d = new Date(pilotStart);
+    d.setDate(d.getDate() + (ep.week - 1) * 7 + (DAY_OFFSET[ep.day] || 0));
+    return d;
+  }
+
+  function whenText(ep) {
+    if (ep.live) return "En direct";
+    const parts = [`Semaine ${ep.week}`, ep.day];
+    const d = dateOf(ep);
+    if (d) parts[1] = d.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
+    return parts.join(" · ");
+  }
+
+  function soonText(ep) {
+    const d = dateOf(ep);
+    if (d) return `Publication prévue le ${d.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}.`;
+    return `Publication prévue en semaine ${ep.week}, le ${ep.day}.`;
+  }
+
+  // ---------- State ----------
+  const state = {
+    view: "tv",
+    tv: null,
+    radio: null,
+    hls: null,
+    hlsLoading: null,
+    token: 0,
+    autoplay: false,
+  };
+
+  // ---------- Rendering: lists ----------
+  function episodeItem(ep, view) {
+    const emission = emissions[ep.emission] || {};
+    const available = ep.live || (view === "tv" ? ep.videoUrl : ep.audioUrl);
+    const meta = ep.live ? "En direct" : `S${ep.week} · ${ep.day}${ep.minutes ? ` · ${ep.minutes} min` : ""}`;
+    return h(
+      "li",
+      {},
+      h(
+        "a",
+        {
+          class: "episode" + (ep.live ? " episode--live" : ""),
+          href: `#${view}/${ep.id}`,
+          dataset: { id: ep.id },
+          "aria-current": "false",
+        },
+        h("span", { class: "episode__icon", "aria-hidden": "true" }, ep.live ? "●" : available ? "▶" : "◷"),
+        h(
+          "span",
+          { class: "episode__body" },
+          h("span", { class: "episode__emission" }, ep.live ? "Direct" : emission.name || ""),
+          h("span", { class: "episode__title" }, ep.title),
+          h("span", { class: "episode__meta" }, meta)
+        ),
+        available ? null : h("span", { class: "badge badge--soon" }, "À venir")
+      )
+    );
+  }
+
+  function renderList(listEl, items, view) {
+    listEl.textContent = "";
+    if (view === "tv" && live) listEl.append(episodeItem(live, view));
+    let week = 0;
+    for (const ep of items) {
+      if (ep.week !== week) {
+        week = ep.week;
+        listEl.append(h("li", { class: "episodes__week", role: "presentation" }, `Semaine ${week}`));
+      }
+      listEl.append(episodeItem(ep, view));
+    }
+  }
+
+  // Scroll the list itself (when it scrolls), never the page: on a phone the
+  // list sits below the player and scrollIntoView would hide the header.
+  function revealInList(listEl, item) {
+    if (listEl.scrollHeight <= listEl.clientHeight) return;
+    const top = item.offsetTop - listEl.offsetTop;
+    if (top < listEl.scrollTop) listEl.scrollTop = top;
+    else if (top + item.offsetHeight > listEl.scrollTop + listEl.clientHeight) {
+      listEl.scrollTop = top + item.offsetHeight - listEl.clientHeight;
+    }
+  }
+
+  function markCurrent(listEl, id) {
+    for (const a of listEl.querySelectorAll(".episode")) {
+      const on = a.dataset.id === id;
+      a.classList.toggle("is-current", on);
+      a.setAttribute("aria-current", on ? "true" : "false");
+      if (on) revealInList(listEl, a);
+    }
+  }
+
+  // ---------- Rendering: details ----------
+  function renderDetails(container, ep, view) {
+    container.textContent = "";
+    const emission = emissions[ep.emission] || {};
+
+    const tags = h(
+      "p",
+      { class: "details__tags" },
+      h("span", { class: "tag" }, ep.live ? "Direct" : emission.kind || ""),
+      ep.live ? null : h("span", { class: "details__emission" }, emission.name || ""),
+      ep.theme ? h("span", { class: "tag tag--theme" }, ep.theme) : null
+    );
+
+    const meta = h(
+      "p",
+      { class: "details__meta" },
+      whenText(ep),
+      ep.minutes ? ` · ${ep.minutes} min` : "",
+      ep.guest ? ` · Invité : ${ep.guest}` : ""
+    );
+
+    container.append(tags, h("h2", { class: "details__title" }, ep.title), meta);
+
+    if (ep.question) {
+      container.append(
+        h("div", { class: "question" }, h("span", { class: "question__label" }, "La question des étudiants"), h("p", {}, `« ${ep.question} »`))
+      );
+    }
+    if (ep.description) container.append(h("p", { class: "details__desc" }, ep.description));
+
+    if (view === "radio" && ep.chapters && ep.chapters.length) {
+      const playable = !!ep.audioUrl;
+      container.append(
+        h("h3", { class: "details__sub" }, playable ? "Chapitres" : "Au programme"),
+        h(
+          "ol",
+          { class: "chapters" },
+          ep.chapters.map((c) =>
+            h(
+              "li",
+              {},
+              playable
+                ? h("button", { class: "chapter", type: "button", onclick: () => seekRadio(c.at) }, h("span", { class: "chapter__time" }, formatTime(c.at)), c.title)
+                : h("span", { class: "chapter" }, h("span", { class: "chapter__time" }, formatTime(c.at)), c.title)
+            )
+          )
+        )
+      );
+    }
+
+    const actions = h("p", { class: "details__actions" });
+    if (view === "tv" && ep.hasAudioSlot) {
+      actions.append(h("a", { class: "btn btn--ghost", href: `#radio/${ep.id}` }, ep.audioUrl ? "🎧 Écouter le podcast" : "🎧 Version podcast"));
+    }
+    if (view === "radio" && ep.hasVideoSlot) {
+      actions.append(h("a", { class: "btn btn--ghost", href: `#tv/${ep.id}` }, "📺 Voir la vidéo"));
+    }
+    const email = typeof config.questionsEmail === "string" && /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(config.questionsEmail) ? config.questionsEmail : "";
+    if (email && !ep.live) {
+      const subject = encodeURIComponent(`Question pour l'émission « ${ep.title} »`);
+      actions.append(h("a", { class: "btn", href: `mailto:${email}?subject=${subject}` }, "✉ Poser une question"));
+    }
+    if (actions.childNodes.length) container.append(actions);
+  }
+
+  // ---------- Web TV player ----------
+  const tv = {
+    video: $("tv-video"),
+    placeholder: $("tv-placeholder"),
+    placeholderText: $("tv-placeholder-text"),
+    status: $("tv-status"),
+    statusText: $("tv-status-text"),
+    spinner: $("tv-spinner"),
+    liveFlag: $("tv-live-flag"),
+    details: $("tv-details"),
+    list: $("tv-list"),
+  };
+
+  function tvStatus(text, spinner) {
+    if (!text) {
+      tv.status.hidden = true;
+      return;
+    }
+    tv.status.hidden = false;
+    tv.statusText.textContent = text;
+    tv.spinner.hidden = !spinner;
+  }
+
   function loadHlsJs() {
     if (window.Hls) return Promise.resolve(window.Hls);
     if (state.hlsLoading) return state.hlsLoading;
     state.hlsLoading = new Promise((resolve, reject) => {
       const s = document.createElement("script");
       s.src = HLS_SRC;
-      s.async = true;
-      s.onload = () => (window.Hls ? resolve(window.Hls) : reject(new Error("hls.js did not load")));
+      s.onload = () => (window.Hls ? resolve(window.Hls) : reject(new Error("Lecteur HLS indisponible.")));
       s.onerror = () => {
         state.hlsLoading = null;
-        reject(new Error("Could not load the HLS player library."));
+        reject(new Error("Le lecteur HLS n'a pas pu être chargé."));
       };
       document.head.appendChild(s);
     });
     return state.hlsLoading;
   }
 
-  function teardown() {
+  function teardownTv() {
     if (state.hls) {
       try {
         state.hls.destroy();
@@ -374,464 +303,312 @@
       }
       state.hls = null;
     }
-    el.video.pause();
-    el.video.removeAttribute("src");
-    el.video.load();
+    const v = tv.video;
+    v.pause();
+    for (const t of Array.from(v.querySelectorAll("track"))) t.remove();
+    v.removeAttribute("src");
+    v.removeAttribute("poster");
+    v.load();
   }
 
-  function attemptPlay(token) {
-    const p = el.video.play();
-    if (p && typeof p.catch === "function") {
+  function play(media, token) {
+    const p = media.play();
+    if (p && p.catch) {
       p.catch((err) => {
-        if (token !== state.playToken) return;
-        if (err && err.name === "NotAllowedError") {
-          showStatus("Click to play", { clickToPlay: true });
-        } else if (err && err.name !== "AbortError") {
-          showStatus(`Playback failed: ${err.message || err.name}`);
-        }
+        if (token !== state.token || media !== tv.video) return;
+        if (err && err.name === "NotAllowedError") tvStatus("");
+        else if (err && err.name !== "AbortError") tvStatus("Lecture impossible.");
       });
     }
   }
 
-  function playbackError(token, message) {
-    if (token !== state.playToken) return;
-    showStatus(message || "This channel is unavailable right now.");
-  }
+  async function loadTv(ep, autoplay) {
+    const token = ++state.token;
+    teardownTv();
+    tvStatus("");
+    tv.liveFlag.hidden = !ep.live;
+    tv.video.dataset.ready = "";
 
-  async function playIndex(index, { remember = true } = {}) {
-    if (!state.channels.length) return;
-    const n = state.channels.length;
-    index = ((index % n) + n) % n;
-    const c = state.channels[index];
+    if (!ep.videoUrl) {
+      tv.placeholder.hidden = false;
+      tv.placeholderText.textContent = soonText(ep);
+      tv.video.hidden = true;
+      return;
+    }
+    tv.placeholder.hidden = true;
+    tv.video.hidden = false;
+    if (ep.posterUrl) tv.video.poster = ep.posterUrl;
+    // Subtitles hosted on another server can only be read with a CORS request
+    // (the server must then send Access-Control-Allow-Origin for the video too).
+    const crossSubs = ep.subtitlesUrl && new URL(ep.subtitlesUrl, location.href).origin !== location.origin;
+    if (crossSubs) tv.video.crossOrigin = "anonymous";
+    else tv.video.removeAttribute("crossorigin");
+    if (ep.subtitlesUrl) {
+      tv.video.append(h("track", { kind: "subtitles", srclang: "fr", label: "Français", src: ep.subtitlesUrl, default: true }));
+    }
 
-    if (remember && state.current !== -1 && state.current !== index) state.previous = state.current;
-    state.current = index;
-    const token = ++state.playToken;
-
-    save(STORE.last, c.url);
-    history.replaceState(null, "", `#ch=${index + 1}`);
-
-    renderList();
-    renderNowPlaying();
-    scrollActiveIntoView();
-    showOsd();
-    showStatus("Tuning…", { spinner: true });
-
-    teardown();
-
-    // HLS: prefer hls.js wherever Media Source Extensions exist; fall back to
-    // native playback (iOS Safari and other browsers without MSE).
-    const nativeHls = !!el.video.canPlayType("application/vnd.apple.mpegurl");
-    let Hls = null;
-    if (isHls(c.url)) {
+    if (isHls(ep.videoUrl)) {
+      const nativeHls = !!tv.video.canPlayType("application/vnd.apple.mpegurl");
+      let Hls = null;
       try {
         Hls = await loadHlsJs();
       } catch (e) {
-        if (!nativeHls) {
-          playbackError(token, e.message);
-          return;
-        }
+        if (!nativeHls) return tvStatus(e.message);
       }
-      if (token !== state.playToken) return;
-      if (Hls && !Hls.isSupported()) Hls = null;
-      if (!Hls && !nativeHls) {
-        playbackError(token, "HLS streams are not supported in this browser.");
+      if (token !== state.token) return;
+      if (Hls && Hls.isSupported()) {
+        const hls = new Hls({ enableWorker: true, lowLatencyMode: !!ep.live });
+        state.hls = hls;
+        let recovered = false;
+        hls.on(Hls.Events.ERROR, (_e, data) => {
+          if (token !== state.token || !data || !data.fatal) return;
+          if (data.type === Hls.ErrorTypes.MEDIA_ERROR && !recovered) {
+            recovered = true;
+            hls.recoverMediaError();
+            return;
+          }
+          tvStatus(ep.live ? "Le direct n'est pas disponible pour le moment." : "Cette vidéo ne peut pas être lue.");
+          hls.destroy();
+          if (state.hls === hls) state.hls = null;
+        });
+        if (autoplay) hls.on(Hls.Events.MANIFEST_PARSED, () => token === state.token && play(tv.video, token));
+        hls.loadSource(ep.videoUrl);
+        hls.attachMedia(tv.video);
         return;
       }
+      if (!nativeHls) return tvStatus("Ce navigateur ne peut pas lire ce flux.");
     }
-
-    if (Hls) {
-      const hls = new Hls({ enableWorker: true, lowLatencyMode: true });
-      state.hls = hls;
-      let recovered = false;
-      hls.on(Hls.Events.ERROR, (_evt, data) => {
-        if (token !== state.playToken || !data || !data.fatal) return;
-        if (data.type === Hls.ErrorTypes.MEDIA_ERROR && !recovered) {
-          recovered = true;
-          hls.recoverMediaError();
-          return;
-        }
-        playbackError(
-          token,
-          data.type === Hls.ErrorTypes.NETWORK_ERROR
-            ? "Cannot reach this stream (network or CORS error)."
-            : "This stream could not be played."
-        );
-        hls.destroy();
-        if (state.hls === hls) state.hls = null;
-      });
-      hls.on(Hls.Events.MANIFEST_PARSED, () => {
-        if (token === state.playToken) attemptPlay(token);
-      });
-      hls.loadSource(c.url);
-      hls.attachMedia(el.video);
-    } else {
-      el.video.src = c.url;
-      attemptPlay(token);
-    }
+    tv.video.src = ep.videoUrl;
+    if (autoplay) play(tv.video, token);
   }
 
-  function step(delta) {
-    if (!state.channels.length) return;
-    // Zap through the channels currently shown in the list, if the current one is among them.
-    const idxs = visibleIndexes();
-    const pos = idxs.indexOf(state.current);
-    if (idxs.length && pos !== -1) {
-      playIndex(idxs[(pos + delta + idxs.length) % idxs.length]);
-    } else {
-      playIndex(state.current === -1 ? 0 : state.current + delta);
-    }
-  }
-
-  // Video element events drive the status overlay.
-  el.video.addEventListener("playing", hideStatus);
-  el.video.addEventListener("waiting", () => {
-    if (state.current !== -1) showStatus("Buffering…", { spinner: true });
-  });
-  el.video.addEventListener("error", () => {
-    if (state.hls || !el.video.getAttribute("src")) return; // hls.js reports its own errors
-    playbackError(state.playToken, "This channel is unavailable right now.");
-  });
-  el.video.addEventListener("volumechange", () => {
-    save(STORE.volume, { volume: el.video.volume, muted: el.video.muted });
-  });
-  el.status.addEventListener("click", () => {
-    if (el.status.classList.contains("is-clickable")) {
-      hideStatus();
-      attemptPlay(state.playToken);
-    }
+  tv.video.addEventListener("waiting", () => tvStatus("Chargement…", true));
+  tv.video.addEventListener("playing", () => tvStatus(""));
+  tv.video.addEventListener("canplay", () => tvStatus(""));
+  tv.video.addEventListener("error", () => {
+    if (state.hls || !tv.video.getAttribute("src")) return;
+    tvStatus("Cette vidéo ne peut pas être lue.");
   });
 
-  // ---------- Channel management ----------
-  function toggleFavorite(index) {
-    const c = state.channels[index];
-    if (!c) return;
-    if (state.favorites.has(c.url)) state.favorites.delete(c.url);
-    else state.favorites.add(c.url);
-    persistFavorites();
-    renderAll();
-  }
+  // ---------- Web Radio player ----------
+  const radio = {
+    audio: $("radio-audio"),
+    card: $("radio-card"),
+    meta: $("radio-meta"),
+    soon: $("radio-soon"),
+    details: $("radio-details"),
+    list: $("radio-list"),
+  };
 
-  function removeChannel(index) {
-    const c = state.channels[index];
-    if (!c) return;
-    if (!confirm(`Remove "${c.name}" from your channels?`)) return;
-    state.channels.splice(index, 1);
-    state.favorites.delete(c.url);
-    persistFavorites();
-    persistChannels();
-    if (index === state.current) {
-      teardown();
-      hideStatus();
-      state.current = -1;
-      history.replaceState(null, "", location.pathname + location.search);
-    } else if (index < state.current) {
-      state.current -= 1;
-    }
-    if (index === state.previous) state.previous = -1;
-    else if (index < state.previous) state.previous -= 1;
-    renderAll();
-  }
-
-  function addChannels(list, { replace = false } = {}) {
-    const currentUrl = state.channels[state.current] && state.channels[state.current].url;
-    if (replace) state.channels = [];
-    const known = new Set(state.channels.map((c) => c.url));
-    let added = 0;
-    for (const c of list) {
-      if (known.has(c.url)) continue;
-      known.add(c.url);
-      state.channels.push(c);
-      added += 1;
-    }
-    state.current = currentUrl ? state.channels.findIndex((c) => c.url === currentUrl) : -1;
-    state.previous = -1;
-    if (state.current === -1 && currentUrl) {
-      teardown();
-      hideStatus();
-    }
-    persistChannels();
-    renderAll();
-    return added;
-  }
-
-  // ---------- Dialogs ----------
-  function showError(node, text) {
-    node.textContent = text;
-    node.hidden = !text;
-  }
-
-  $("btn-add").addEventListener("click", () => {
-    el.formAdd.reset();
-    showError(el.addError, "");
-    el.dlgAdd.showModal();
-  });
-
-  el.formAdd.addEventListener("submit", (e) => {
-    if (e.submitter && e.submitter.value === "cancel") return;
-    const data = new FormData(el.formAdd);
-    const ch = normalizeChannel({
-      name: data.get("name"),
-      url: data.get("url"),
-      group: data.get("group") || "Custom",
-      logo: data.get("logo"),
-    });
-    if (!ch) {
-      e.preventDefault();
-      showError(el.addError, "Enter a name and a valid http(s) stream URL.");
-      return;
-    }
-    if (state.channels.some((c) => c.url === ch.url)) {
-      e.preventDefault();
-      showError(el.addError, "A channel with this URL already exists.");
-      return;
-    }
-    addChannels([ch]);
-    playIndex(state.channels.length - 1);
-  });
-
-  $("btn-import").addEventListener("click", () => {
-    el.formImport.reset();
-    showError(el.importError, "");
-    el.dlgImport.showModal();
-  });
-
-  el.formImport.addEventListener("submit", async (e) => {
-    if (e.submitter && e.submitter.value === "cancel") return;
-    e.preventDefault();
-    const data = new FormData(el.formImport);
-    const file = data.get("file");
-    const rawUrl = String(data.get("url") || "").trim();
-    showError(el.importError, "");
-
-    let text;
-    try {
-      if (file && file.size) {
-        if (file.size > 20 * 1024 * 1024) throw new Error("That file is too large (max 20 MB).");
-        text = await file.text();
-      } else if (rawUrl) {
-        const url = safeUrl(rawUrl);
-        if (!url) throw new Error("Enter a valid http(s) playlist URL.");
-        let res;
-        try {
-          res = await fetch(url, { credentials: "omit" });
-        } catch (_) {
-          throw new Error("Could not download the playlist (the server may block cross-site requests). Download it and import the file instead.");
-        }
-        if (!res.ok) throw new Error(`Playlist download failed (HTTP ${res.status}).`);
-        text = await res.text();
-      } else {
-        throw new Error("Choose a playlist file or enter a playlist URL.");
+  function loadRadio(ep, autoplay) {
+    const a = radio.audio;
+    a.pause();
+    radio.meta.textContent = "";
+    const emission = emissions[ep.emission] || {};
+    radio.meta.append(
+      h("span", { class: "radio-card__emission" }, emission.name || ""),
+      h("span", { class: "radio-card__title" }, ep.title),
+      ep.guest ? h("span", { class: "radio-card__guest" }, `Avec ${ep.guest.charAt(0).toLowerCase()}${ep.guest.slice(1)}`) : null
+    );
+    if (ep.audioUrl) {
+      a.hidden = false;
+      radio.soon.hidden = true;
+      a.src = ep.audioUrl;
+      if (autoplay) {
+        const p = a.play();
+        if (p && p.catch) p.catch(() => {});
       }
-    } catch (err) {
-      showError(el.importError, err.message);
-      return;
+    } else {
+      a.removeAttribute("src");
+      a.load();
+      a.hidden = true;
+      radio.soon.hidden = false;
+      radio.soon.textContent = soonText(ep);
     }
+  }
 
-    const channels = parseM3U(text);
-    if (!channels.length) {
-      showError(el.importError, "No playable channels were found in this playlist.");
-      return;
+  function seekRadio(at) {
+    const a = radio.audio;
+    if (!a.getAttribute("src")) return;
+    a.currentTime = at;
+    const p = a.play();
+    if (p && p.catch) p.catch(() => {});
+  }
+
+  radio.audio.addEventListener("play", () => radio.card.classList.add("is-playing"));
+  for (const evt of ["pause", "ended", "emptied"]) {
+    radio.audio.addEventListener(evt, () => radio.card.classList.remove("is-playing"));
+  }
+
+  // ---------- Selection ----------
+  function defaultEpisode(view) {
+    if (view === "tv") return tvEpisodes.find((e) => e.videoUrl) || live || tvEpisodes[0];
+    return radioEpisodes.find((e) => e.audioUrl) || radioEpisodes[0];
+  }
+
+  function select(view, id, autoplay) {
+    const pool = view === "tv" ? tvEpisodes : radioEpisodes;
+    let ep = id === LIVE_ID && view === "tv" ? live : pool.find((e) => e.id === id);
+    if (!ep) ep = defaultEpisode(view);
+    if (!ep) return;
+    if (state[view] === ep && !autoplay) return;
+    state[view] = ep;
+    if (view === "tv") {
+      renderDetails(tv.details, ep, "tv");
+      markCurrent(tv.list, ep.id);
+      loadTv(ep, autoplay);
+    } else {
+      renderDetails(radio.details, ep, "radio");
+      markCurrent(radio.list, ep.id);
+      loadRadio(ep, autoplay);
     }
-    const added = addChannels(channels, { replace: data.get("replace") === "on" });
-    el.dlgImport.close();
-    showStatusBriefly(`Imported ${added} channel${added === 1 ? "" : "s"}.`);
-  });
+  }
 
-  function showStatusBriefly(text) {
-    const playing = !el.video.paused && state.current !== -1;
-    showStatus(text);
-    setTimeout(() => {
-      if (el.statusText.textContent === text) {
-        if (playing || state.current === -1) hideStatus();
+  // ---------- Programmes ----------
+  function renderProgrammes() {
+    const published = episodes.filter(isPublished).length;
+    $("progress").textContent = `${plural(published, "émission publiée", "émissions publiées")} sur ${episodes.length}.`;
+
+    const tbody = $("grille").tBodies[0];
+    tbody.textContent = "";
+    const weeks = Array.from(new Set(episodes.map((e) => e.week))).sort((a, b) => a - b);
+    for (const w of weeks) {
+      const row = h("tr", {}, h("th", { scope: "row" }, `Semaine ${w}`));
+      for (const day of ["lundi", "mercredi", "vendredi"]) {
+        const cell = h("td", { "data-day": day });
+        for (const ep of episodes.filter((e) => e.week === w && e.day === day)) {
+          const emission = emissions[ep.emission] || {};
+          const view = ep.hasVideoSlot ? "tv" : "radio";
+          cell.append(
+            h(
+              "a",
+              { class: `slot slot--${ep.emission}`, href: `#${view}/${ep.id}` },
+              h("span", { class: "slot__emission" }, `${emission.name || ""} · ${ep.minutes} min`),
+              h("span", { class: "slot__title" }, ep.title),
+              h("span", { class: "slot__status" + (isPublished(ep) ? " is-on" : "") }, isPublished(ep) ? "Disponible" : "À venir")
+            )
+          );
+        }
+        if (!cell.childNodes.length) cell.append(h("span", { class: "slot slot--empty" }, "—"));
+        row.append(cell);
       }
-    }, 2500);
-  }
-
-  $("btn-reset").addEventListener("click", () => {
-    if (!confirm("Restore the default channel list? Your added and imported channels will be removed.")) return;
-    localStorage.removeItem(STORE.channels);
-    teardown();
-    hideStatus();
-    state.channels = defaultChannels();
-    state.current = -1;
-    state.previous = -1;
-    history.replaceState(null, "", location.pathname + location.search);
-    renderAll();
-  });
-
-  $("btn-help").addEventListener("click", () => el.dlgHelp.showModal());
-
-  // ---------- Controls ----------
-  el.list.addEventListener("click", (e) => {
-    const li = e.target.closest(".channel");
-    if (!li) return;
-    const index = Number(li.dataset.index);
-    const action = e.target.closest("[data-action]");
-    if (action && action.dataset.action === "fav") return toggleFavorite(index);
-    if (action && action.dataset.action === "delete") return removeChannel(index);
-    playIndex(index);
-  });
-  el.list.addEventListener("keydown", (e) => {
-    const li = e.target.closest(".channel");
-    if (!li) return;
-    if (e.key === "Enter") {
-      e.preventDefault();
-      playIndex(Number(li.dataset.index));
-    } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-      e.preventDefault();
-      e.stopPropagation();
-      const sib = e.key === "ArrowDown" ? li.nextElementSibling : li.previousElementSibling;
-      if (sib && sib.classList.contains("channel")) sib.focus();
+      tbody.append(row);
     }
-  });
 
-  el.search.addEventListener("input", renderList);
-  el.group.addEventListener("change", renderList);
-
-  $("btn-prev").addEventListener("click", () => step(-1));
-  $("btn-next").addEventListener("click", () => step(1));
-  el.btnFav.addEventListener("click", () => toggleFavorite(state.current));
-  $("btn-fullscreen").addEventListener("click", toggleFullscreen);
-
-  function setSidebar(open) {
-    el.app.classList.toggle("sidebar-hidden", !open);
-    save(STORE.sidebar, open);
-  }
-  $("btn-close-list").addEventListener("click", () => setSidebar(false));
-  $("btn-open-list").addEventListener("click", () => setSidebar(true));
-
-  function toggleFullscreen() {
-    if (document.fullscreenElement) {
-      document.exitFullscreen().catch(() => {});
-    } else if (el.player.requestFullscreen) {
-      el.player.requestFullscreen().catch(() => {});
-    } else if (el.video.webkitEnterFullscreen) {
-      el.video.webkitEnterFullscreen();
+    const cards = $("emissions");
+    cards.textContent = "";
+    for (const [key, em] of Object.entries(emissions)) {
+      const count = episodes.filter((e) => e.emission === key).length;
+      cards.append(
+        h(
+          "div",
+          { class: `card card--${key}` },
+          h("p", { class: "card__kind" }, `${em.kind} · ${plural(count, "émission", "émissions")}`),
+          h("h3", {}, em.name),
+          h("p", {}, em.summary)
+        )
+      );
     }
   }
 
-  // Number-key channel entry, like a TV remote.
-  function pushDigit(d) {
-    if (state.digitBuffer.length >= 4) return;
-    state.digitBuffer += d;
-    el.digits.textContent = state.digitBuffer;
-    el.digits.hidden = false;
-    clearTimeout(state.digitTimer);
-    state.digitTimer = setTimeout(commitDigits, 1500);
-  }
-  function commitDigits() {
-    clearTimeout(state.digitTimer);
-    const n = parseInt(state.digitBuffer, 10);
-    state.digitBuffer = "";
-    el.digits.hidden = true;
-    if (n >= 1 && n <= state.channels.length) playIndex(n - 1);
-    else if (!Number.isNaN(n)) showStatusBriefly(`No channel ${n}.`);
+  // ---------- Routing ----------
+  function route() {
+    const m = /^#(tv|radio|programmes|projet)(?:\/([\w-]+))?$/.exec(location.hash);
+    const view = m ? m[1] : "tv";
+    const id = m ? m[2] : undefined;
+
+    if (view !== state.view) {
+      if (state.view === "tv") tv.video.pause();
+      if (state.view === "radio") radio.audio.pause();
+    }
+    state.view = view;
+    for (const v of VIEWS) $(`view-${v}`).hidden = v !== view;
+    for (const t of document.querySelectorAll(".tab")) {
+      const on = t.dataset.tab === view;
+      t.classList.toggle("is-active", on);
+      if (on) t.setAttribute("aria-current", "page");
+      else t.removeAttribute("aria-current");
+    }
+
+    if (view === "tv" || view === "radio") {
+      const autoplay = state.autoplay;
+      state.autoplay = false;
+      select(view, id, autoplay);
+    }
+    const titles = { tv: "Web TV", radio: "Web Radio", programmes: "Programmes", projet: "Le projet" };
+    const ep = state[view];
+    document.title = `${ep && (view === "tv" || view === "radio") ? `${ep.title} — ` : ""}${titles[view]} — École AFRAM`;
   }
 
+  // Clicking an episode is a user gesture: start playback once the route runs.
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest("a.episode");
+    if (!a) return;
+    const target = a.getAttribute("href");
+    if (target === location.hash) {
+      e.preventDefault();
+      const view = state.view;
+      const ep = state[view];
+      if (view === "tv" && ep && ep.videoUrl) play(tv.video, state.token);
+      if (view === "radio" && ep && ep.audioUrl) radio.audio.play().catch(() => {});
+      return;
+    }
+    state.autoplay = true;
+  });
+
+  window.addEventListener("hashchange", route);
+
+  // ---------- Keyboard ----------
   document.addEventListener("keydown", (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    if (document.querySelector("dialog[open]")) return;
     const t = e.target;
-    const typing = t && (t.tagName === "INPUT" || t.tagName === "SELECT" || t.tagName === "TEXTAREA" || t.isContentEditable);
-    if (typing) {
-      if (e.key === "Escape") t.blur();
-      return;
-    }
+    if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
+    if (state.view !== "tv" && state.view !== "radio") return;
+    const media = state.view === "tv" ? tv.video : radio.audio;
+    const hasMedia = !!media.getAttribute("src") || (state.view === "tv" && !!state.hls);
 
     switch (e.key) {
-      case "ArrowUp":
-      case "PageUp":
-        e.preventDefault();
-        step(-1);
-        break;
-      case "ArrowDown":
-      case "PageDown":
-        e.preventDefault();
-        step(1);
-        break;
       case " ":
-        if (t && (t.tagName === "BUTTON" || t.classList.contains("channel"))) return;
+        if (t && (t.tagName === "BUTTON" || t.tagName === "A" || t.tagName === "VIDEO" || t.tagName === "AUDIO")) return;
+        if (!hasMedia) return;
         e.preventDefault();
-        if (el.video.paused) attemptPlay(state.playToken);
-        else el.video.pause();
+        if (media.paused) media.play().catch(() => {});
+        else media.pause();
         break;
       case "m":
       case "M":
-        el.video.muted = !el.video.muted;
+        media.muted = !media.muted;
         break;
       case "f":
       case "F":
-        toggleFullscreen();
+        if (state.view !== "tv") return;
+        if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+        else if ($("tv-screen").requestFullscreen) $("tv-screen").requestFullscreen().catch(() => {});
         break;
-      case "l":
-      case "L":
-        setSidebar(el.app.classList.contains("sidebar-hidden"));
-        break;
-      case "i":
-      case "I":
-        showOsd();
-        break;
-      case "*":
-        toggleFavorite(state.current);
-        break;
-      case "/":
+      case "ArrowUp":
+      case "ArrowDown": {
+        if (t && (t.tagName === "VIDEO" || t.tagName === "AUDIO")) return;
         e.preventDefault();
-        setSidebar(true);
-        el.search.focus();
-        break;
-      case "?":
-        el.dlgHelp.showModal();
-        break;
-      case "Backspace":
-        if (state.previous !== -1) {
-          e.preventDefault();
-          playIndex(state.previous);
+        const listEl = state.view === "tv" ? tv.list : radio.list;
+        const links = Array.from(listEl.querySelectorAll("a.episode"));
+        const cur = links.findIndex((a) => a.dataset.id === (state[state.view] && state[state.view].id));
+        const next = links[cur + (e.key === "ArrowDown" ? 1 : -1)];
+        if (next) {
+          state.autoplay = !media.paused;
+          location.hash = next.getAttribute("href");
         }
         break;
-      case "Enter":
-        if (state.digitBuffer) {
-          e.preventDefault();
-          commitDigits();
-        }
-        break;
+      }
       default:
-        if (/^[0-9]$/.test(e.key)) {
-          e.preventDefault();
-          pushDigit(e.key);
-        }
     }
   });
 
-  window.addEventListener("hashchange", () => {
-    const n = channelFromHash();
-    if (n !== -1 && n !== state.current) playIndex(n);
-  });
-
-  function channelFromHash() {
-    const m = /^#ch=(\d+)$/.exec(location.hash);
-    if (!m) return -1;
-    const n = parseInt(m[1], 10) - 1;
-    return n >= 0 && n < state.channels.length ? n : -1;
-  }
-
   // ---------- Boot ----------
-  const vol = load(STORE.volume, null);
-  if (vol && typeof vol.volume === "number") {
-    el.video.volume = Math.min(1, Math.max(0, vol.volume));
-    el.video.muted = !!vol.muted;
-  }
-  if (load(STORE.sidebar, true) === false) el.app.classList.add("sidebar-hidden");
+  renderList(tv.list, tvEpisodes, "tv");
+  renderList(radio.list, radioEpisodes, "radio");
+  renderProgrammes();
+  state.view = "";
+  route();
 
-  renderAll();
-
-  let start = channelFromHash();
-  if (start === -1) {
-    const last = load(STORE.last, null);
-    start = state.channels.findIndex((c) => c.url === last);
-  }
-  if (start !== -1) playIndex(start, { remember: false });
-
-  // Expose the parser for tests and tinkering.
-  window.WebTV = { parseM3U, playIndex, state };
+  window.AFRAM = { episodes, state };
 })();

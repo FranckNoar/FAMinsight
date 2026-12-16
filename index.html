@@ -1,125 +1,135 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="fr">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy"
-        content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https: http: data:; media-src https: http: blob:; connect-src https: http:; worker-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
-  <title>WebTV</title>
+        content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https: http: data:; media-src 'self' https: http: blob:; connect-src 'self' https: http:; worker-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="description" content="La Web TV et la web radio de l'École AFRAM : émissions, reportages et podcasts produits par les étudiants.">
+  <title>Web TV & Web Radio — École AFRAM</title>
+  <link rel="icon" href="assets/afram-logo.png">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <div class="app" id="app">
-    <aside class="sidebar" id="sidebar" aria-label="Channels">
-      <header class="sidebar__header">
-        <h1 class="logo">Web<span>TV</span></h1>
-        <button class="icon-btn" id="btn-close-list" title="Hide channel list (L)" aria-label="Hide channel list">&times;</button>
-      </header>
+  <a class="skip" href="#main">Aller au contenu</a>
 
-      <div class="sidebar__controls">
-        <input type="search" id="search" placeholder="Search channels…" aria-label="Search channels" autocomplete="off">
-        <select id="group-filter" aria-label="Filter by group"></select>
+  <header class="topbar">
+    <div class="topbar__inner">
+      <a class="brand" href="#tv" aria-label="Accueil Web TV AFRAM">
+        <img src="assets/afram-logo.png" alt="École AFRAM" width="64" height="64">
+        <span class="brand__text">
+          <span class="brand__title">Web TV <span class="plus">+</span> Web Radio</span>
+          <span class="brand__sub">École AFRAM · Management · IT · Law · Environment</span>
+        </span>
+      </a>
+      <nav class="tabs" aria-label="Sections">
+        <a class="tab" href="#tv" data-tab="tv">Web TV</a>
+        <a class="tab" href="#radio" data-tab="radio">Web Radio</a>
+        <a class="tab" href="#programmes" data-tab="programmes">Programmes</a>
+        <a class="tab" href="#projet" data-tab="projet">Le projet</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- ================= WEB TV ================= -->
+    <section class="view" id="view-tv" data-view="tv" aria-labelledby="tv-heading">
+      <h1 class="visually-hidden" id="tv-heading">Web TV</h1>
+      <div class="layout">
+        <div class="stage">
+          <div class="screen" id="tv-screen">
+            <video id="tv-video" playsinline controls preload="metadata"></video>
+            <div class="screen__placeholder" id="tv-placeholder">
+              <span class="badge badge--soon">À venir</span>
+              <p id="tv-placeholder-text"></p>
+            </div>
+            <div class="screen__status" id="tv-status" hidden>
+              <span class="spinner" id="tv-spinner"></span>
+              <span id="tv-status-text"></span>
+            </div>
+            <span class="live-flag" id="tv-live-flag" hidden>● EN DIRECT</span>
+          </div>
+          <article class="details" id="tv-details" aria-live="polite"></article>
+        </div>
+        <aside class="playlist" aria-label="Émissions vidéo">
+          <h2 class="playlist__title">Émissions vidéo</h2>
+          <ul class="episodes" id="tv-list"></ul>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ================= WEB RADIO ================= -->
+    <section class="view" id="view-radio" data-view="radio" aria-labelledby="radio-heading" hidden>
+      <h1 class="visually-hidden" id="radio-heading">Web Radio</h1>
+      <div class="layout">
+        <div class="stage">
+          <div class="radio-card" id="radio-card">
+            <div class="radio-card__wave" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+            <div class="radio-card__meta" id="radio-meta"></div>
+            <audio id="radio-audio" controls preload="metadata"></audio>
+            <p class="radio-card__soon" id="radio-soon" hidden></p>
+          </div>
+          <article class="details" id="radio-details" aria-live="polite"></article>
+        </div>
+        <aside class="playlist" aria-label="Émissions radio et podcasts">
+          <h2 class="playlist__title">Radio et podcasts</h2>
+          <ul class="episodes" id="radio-list"></ul>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ================= PROGRAMMES ================= -->
+    <section class="view prose" id="view-programmes" data-view="programmes" aria-labelledby="prog-heading" hidden>
+      <p class="kicker">Mois pilote</p>
+      <h1 id="prog-heading">Quatre semaines à l'antenne</h1>
+      <p class="lead">Onze émissions enregistrées. Chaque semaine, un binôme étudiant prépare un sujet avec un enseignant et invite un professionnel ou un ancien étudiant à partager son expérience.</p>
+      <p class="progress" id="progress"></p>
+
+      <div class="grid-wrap">
+        <table class="grille" id="grille">
+          <thead><tr><th scope="col">Semaine</th><th scope="col">Lundi</th><th scope="col">Mercredi</th><th scope="col">Vendredi</th></tr></thead>
+          <tbody></tbody>
+        </table>
       </div>
 
-      <ul class="channel-list" id="channel-list" role="listbox" aria-label="Channel list"></ul>
+      <h2>Les rendez-vous</h2>
+      <div class="cards" id="emissions"></div>
+    </section>
 
-      <footer class="sidebar__footer">
-        <button class="btn" id="btn-add">+ Add channel</button>
-        <button class="btn" id="btn-import">Import M3U</button>
-        <button class="btn btn--ghost" id="btn-reset" title="Restore the default channel list">Reset</button>
-      </footer>
-    </aside>
+    <!-- ================= LE PROJET ================= -->
+    <section class="view prose" id="view-projet" data-view="projet" aria-labelledby="projet-heading" hidden>
+      <p class="kicker">Le projet</p>
+      <h1 id="projet-heading">Un studio au service des étudiants</h1>
+      <p class="lead">Un studio commun à la vidéo et à la radio en ligne. Encadrés par des enseignants, les étudiants y apprennent à préparer un entretien, à expliquer un projet et à produire une émission de bout en bout.</p>
 
-    <main class="stage" id="stage">
-      <div class="player" id="player">
-        <video id="video" playsinline controls preload="none"></video>
+      <h2>Une première émission pour réunir quatre disciplines</h2>
+      <blockquote>« Que deviennent les ordinateurs que nous remplaçons ? »</blockquote>
+      <p>Un étudiant interroge un technicien sur les possibilités de réparation. Ses camarades étudient le coût du réemploi, les questions de confidentialité et le devenir des déchets électroniques. La Web TV montre le diagnostic du matériel ; la web radio propose un entretien qui décrit les gestes et les choix du technicien, pour que l'auditeur puisse suivre sans écran.</p>
 
-        <div class="osd" id="osd" aria-live="polite" hidden>
-          <span class="osd__num" id="osd-num"></span>
-          <span class="osd__name" id="osd-name"></span>
-          <span class="osd__group" id="osd-group"></span>
-        </div>
-
-        <div class="digit-entry" id="digit-entry" hidden></div>
-
-        <div class="status" id="status" hidden>
-          <div class="spinner" id="spinner"></div>
-          <p id="status-text"></p>
-        </div>
-
-        <button class="icon-btn open-list" id="btn-open-list" title="Show channel list (L)" aria-label="Show channel list">&#9776;</button>
+      <h2>Ce que chacun peut en retirer</h2>
+      <div class="cards">
+        <div class="card"><h3>Étudiants</h3><p>Constituer un portfolio avec une interview, un reportage ou une chronique dont ils ont assuré la production.</p></div>
+        <div class="card"><h3>Enseignants</h3><p>Confier un sujet pratique à une équipe et évaluer la qualité des sources, la clarté et le travail collectif.</p></div>
+        <div class="card"><h3>Futurs étudiants</h3><p>Découvrir les travaux des étudiants et poser des questions avant une journée portes ouvertes.</p></div>
+        <div class="card"><h3>Professionnels</h3><p>Présenter un métier et proposer aux étudiants une problématique issue de leur activité.</p></div>
       </div>
 
-      <section class="now-playing" id="now-playing">
-        <img class="now-playing__logo" id="np-logo" alt="" hidden>
-        <div class="now-playing__meta">
-          <div class="now-playing__title" id="np-title">No channel selected</div>
-          <div class="now-playing__sub" id="np-sub">Pick a channel from the list to start watching.</div>
-        </div>
-        <div class="now-playing__actions">
-          <button class="icon-btn" id="btn-prev" title="Previous channel (↑)" aria-label="Previous channel">&#9650;</button>
-          <button class="icon-btn" id="btn-next" title="Next channel (↓)" aria-label="Next channel">&#9660;</button>
-          <button class="icon-btn" id="btn-fav" title="Favorite (*)" aria-label="Toggle favorite">&#9734;</button>
-          <button class="icon-btn" id="btn-fullscreen" title="Fullscreen (F)" aria-label="Fullscreen">&#x26F6;</button>
-          <button class="icon-btn" id="btn-help" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">?</button>
-        </div>
-      </section>
-    </main>
-  </div>
+      <h2>De la préparation à la publication</h2>
+      <ol class="steps">
+        <li><strong>Préparer.</strong> Le binôme prépare une fiche de sources et recueille l'accord de l'invité pour les usages prévus.</li>
+        <li><strong>Enregistrer.</strong> Un étudiant présente, l'autre assure la prise de son ; ils échangent leurs rôles la semaine suivante. Le technicien vérifie les niveaux et enregistre un essai au casque.</li>
+        <li><strong>Vérifier.</strong> Après le montage, l'enseignant vérifie les faits.</li>
+        <li><strong>Publier.</strong> Le référent de l'école valide le titre, les autorisations et la version finale avant la publication.</li>
+      </ol>
+    </section>
+  </main>
 
-  <!-- Add channel dialog -->
-  <dialog id="dlg-add">
-    <form method="dialog" id="form-add">
-      <h2>Add channel</h2>
-      <label>Name <input name="name" required maxlength="80"></label>
-      <label>Stream URL (HLS .m3u8, MP4, WebM) <input name="url" type="url" required placeholder="https://…"></label>
-      <label>Group <input name="group" maxlength="40" placeholder="Custom"></label>
-      <label>Logo URL <input name="logo" type="url" placeholder="https://… (optional)"></label>
-      <p class="form-error" id="add-error" hidden></p>
-      <menu>
-        <button value="cancel" formnovalidate class="btn btn--ghost">Cancel</button>
-        <button value="ok" class="btn">Add</button>
-      </menu>
-    </form>
-  </dialog>
+  <footer class="footer">
+    <span>Web TV + Web Radio · École AFRAM</span>
+    <span class="footer__keys">Raccourcis : <kbd>Espace</kbd> lecture · <kbd>↑</kbd><kbd>↓</kbd> émission précédente / suivante · <kbd>M</kbd> muet · <kbd>F</kbd> plein écran</span>
+  </footer>
 
-  <!-- Import dialog -->
-  <dialog id="dlg-import">
-    <form method="dialog" id="form-import">
-      <h2>Import M3U playlist</h2>
-      <label>Playlist URL <input name="url" type="url" placeholder="https://…/playlist.m3u"></label>
-      <p class="muted">or</p>
-      <label>Playlist file <input name="file" type="file" accept=".m3u,.m3u8,audio/x-mpegurl,application/x-mpegurl,text/plain"></label>
-      <label class="checkbox"><input type="checkbox" name="replace"> Replace current channel list</label>
-      <p class="form-error" id="import-error" hidden></p>
-      <menu>
-        <button value="cancel" formnovalidate class="btn btn--ghost">Cancel</button>
-        <button value="ok" class="btn">Import</button>
-      </menu>
-    </form>
-  </dialog>
-
-  <!-- Help dialog -->
-  <dialog id="dlg-help">
-    <form method="dialog">
-      <h2>Keyboard shortcuts</h2>
-      <table class="keys">
-        <tr><td><kbd>↑</kbd> <kbd>↓</kbd> / <kbd>PgUp</kbd> <kbd>PgDn</kbd></td><td>Previous / next channel</td></tr>
-        <tr><td><kbd>0</kbd>–<kbd>9</kbd></td><td>Type a channel number</td></tr>
-        <tr><td><kbd>Backspace</kbd></td><td>Back to last channel</td></tr>
-        <tr><td><kbd>Space</kbd></td><td>Play / pause</td></tr>
-        <tr><td><kbd>M</kbd></td><td>Mute</td></tr>
-        <tr><td><kbd>F</kbd></td><td>Fullscreen</td></tr>
-        <tr><td><kbd>L</kbd></td><td>Show / hide channel list</td></tr>
-        <tr><td><kbd>*</kbd></td><td>Favorite current channel</td></tr>
-        <tr><td><kbd>I</kbd></td><td>Show channel info</td></tr>
-        <tr><td><kbd>/</kbd></td><td>Search channels</td></tr>
-      </table>
-      <menu><button class="btn">Close</button></menu>
-    </form>
-  </dialog>
-
-  <script src="channels.js"></script>
+  <script src="programmes.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
