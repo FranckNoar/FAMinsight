@@ -1,54 +1,54 @@
 /*
- * Programmation de la Web TV et de la web radio de l'École AFRAM.
+ * Réglages et épisodes d'AFRAM MEDIA. Les émissions, espaces, articles et
+ * événements sont dans catalogue.js.
  *
  * Mois pilote : onze émissions enregistrées sur quatre semaines.
  *
- * Pour publier une émission, déposez le fichier dans le dossier media/ (ou
+ * Pour publier un épisode, déposez le fichier dans le dossier media/ (ou
  * sur l'hébergement de l'école) et renseignez son adresse :
- *   video     : vidéo MP4/WebM ou flux HLS (.m3u8) pour la Web TV
+ *   video     : vidéo MP4/WebM ou flux HLS (.m3u8) pour AFRAM TV
  *   subtitles : sous-titres WebVTT (.vtt) de la vidéo
- *   audio     : fichier MP3/M4A/OGG pour la web radio et le podcast
+ *   audio     : fichier MP3/M4A/OGG pour AFRAM RADIO et le podcast
  *   poster    : image d'aperçu de la vidéo (facultatif)
- * Une émission sans fichier apparaît « À venir » et ne peut pas être lue.
+ * Un épisode sans fichier apparaît « À venir » et ne peut pas être lu.
+ *
+ * Un épisode hors du mois pilote prend une date au lieu de week/day :
+ *   { id: "ceo-01", emission: "ceo", date: "2027-02-10", minutes: 30,
+ *     title: "…", guest: "…", description: "…", video: "media/ceo-01.mp4" }
  */
 window.AFRAM_CONFIG = {
   // Date du premier lundi du mois pilote (AAAA-MM-JJ), ou null tant qu'elle
   // n'est pas fixée. Les dates de diffusion sont calculées à partir d'elle.
   pilotStart: null,
 
-  // Flux du direct (HLS .m3u8) pour l'option B « Studio avec direct ».
+  // Flux du direct (HLS .m3u8), scénario B « Studio avec capacité de direct ».
   // Laisser vide tant qu'aucun direct n'est programmé.
   live: {
     url: "",
-    title: "Direct AFRAM",
+    title: "AFRAM TV en direct",
     description: ""
   },
 
-  // Adresse de l'école qui reçoit les questions du public pour les invités.
-  // Laisser vide pour masquer le bouton « Poser une question ».
-  questionsEmail: ""
-};
+  // Formulaires (Student Lab, contact, questions aux invités).
+  // endpoint : adresse https qui reçoit le formulaire en JSON (POST), par
+  //   exemple un service de formulaires ou le serveur de l'école.
+  // email    : à défaut, le formulaire ouvre la messagerie du visiteur avec
+  //   le message prérempli, adressé à cette adresse.
+  // Sans l'un ni l'autre, le formulaire est affiché mais fermé.
+  lab: { endpoint: "", email: "" },
+  contact: { endpoint: "", email: "" },
 
-window.AFRAM_EMISSIONS = {
-  agenda: {
-    name: "L'agenda AFRAM",
-    kind: "Vidéo",
-    summary: "Chaque lundi, une vidéo de 2 minutes annonce les événements, les échéances et les contacts utiles."
-  },
-  question: {
-    name: "Une question, un métier",
-    kind: "Radio",
-    summary: "Chaque mercredi, un entretien radio de 10 minutes part d'une question posée par les étudiants."
-  },
-  projets: {
-    name: "Projets en images",
-    kind: "Reportage",
-    summary: "Les vendredis des semaines 2 et 4, un reportage de 5 minutes suit un projet étudiant, de l'idée à la démonstration."
-  },
-  tableronde: {
-    name: "La table ronde AFRAM",
-    kind: "Vidéo + podcast",
-    summary: "En semaine 4, un échange filmé de 20 minutes réunit deux invités autour du réemploi informatique, aussi publié en podcast."
+  // Adresse qui reçoit les questions du public pour les invités des émissions.
+  // Laisser vide pour masquer le bouton « Poser une question ».
+  questionsEmail: "",
+
+  // Réseaux sociaux : adresses complètes des pages, affichées en pied de page.
+  social: {
+    facebook: "",
+    instagram: "",
+    youtube: "",
+    linkedin: "",
+    tiktok: ""
   }
 };
 

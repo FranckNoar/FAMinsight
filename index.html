@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy"
         content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https: http: data:; media-src 'self' https: http: blob:; connect-src 'self' https: http:; worker-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
-  <meta name="description" content="La Web TV et la web radio de l'École AFRAM : émissions, reportages et podcasts produits par les étudiants.">
-  <title>Web TV & Web Radio — École AFRAM</title>
+  <meta name="description" content="AFRAM MEDIA, le centre de médias et de communication académique de l'École AFRAM : AFRAM TV, AFRAM RADIO, Talks, Insights, Student Lab, Career et Campus.">
+  <title>AFRAM MEDIA — École AFRAM</title>
   <link rel="icon" href="assets/afram-logo.png">
   <link rel="stylesheet" href="styles.css">
 </head>
@@ -15,26 +15,76 @@
 
   <header class="topbar">
     <div class="topbar__inner">
-      <a class="brand" href="#tv" aria-label="Accueil Web TV AFRAM">
-        <img src="assets/afram-logo.png" alt="École AFRAM" width="64" height="64">
+      <a class="brand" href="#accueil" aria-label="AFRAM MEDIA, accueil">
+        <img src="assets/afram-logo.png" alt="" width="56" height="56">
         <span class="brand__text">
-          <span class="brand__title">Web TV <span class="plus">+</span> Web Radio</span>
-          <span class="brand__sub">École AFRAM · Management · IT · Law · Environment</span>
+          <span class="brand__title">AFRAM <span class="brand__media">MEDIA</span></span>
+          <span class="brand__sub">The knowledge. The ideas. The future.</span>
         </span>
       </a>
-      <nav class="tabs" aria-label="Sections">
-        <a class="tab" href="#tv" data-tab="tv">Web TV</a>
-        <a class="tab" href="#radio" data-tab="radio">Web Radio</a>
-        <a class="tab" href="#programmes" data-tab="programmes">Programmes</a>
-        <a class="tab" href="#projet" data-tab="projet">Le projet</a>
-      </nav>
+      <form class="search" id="search-form" role="search">
+        <label class="visually-hidden" for="search-input">Rechercher</label>
+        <input id="search-input" type="search" placeholder="Rechercher une émission, un thème…" autocomplete="off" maxlength="80">
+        <button class="search__btn" type="submit" aria-label="Lancer la recherche">⌕</button>
+      </form>
     </div>
+    <nav class="tabs" aria-label="Sections">
+      <a class="tab" href="#accueil" data-tab="accueil">Accueil</a>
+      <a class="tab" href="#tv" data-tab="tv">AFRAM TV</a>
+      <a class="tab" href="#radio" data-tab="radio">AFRAM RADIO</a>
+      <a class="tab" href="#talks" data-tab="talks">Talks</a>
+      <a class="tab" href="#insights" data-tab="insights">Insights</a>
+      <a class="tab" href="#lab" data-tab="lab">Student Lab</a>
+      <a class="tab" href="#programmes" data-tab="programmes">Programmes</a>
+      <a class="tab" href="#evenements" data-tab="evenements">Événements</a>
+      <a class="tab" href="#apropos" data-tab="apropos">À propos</a>
+    </nav>
   </header>
 
   <main id="main">
-    <!-- ================= WEB TV ================= -->
-    <section class="view" id="view-tv" data-view="tv" aria-labelledby="tv-heading">
-      <h1 class="visually-hidden" id="tv-heading">Web TV</h1>
+    <!-- ================= ACCUEIL ================= -->
+    <section class="view" id="view-accueil" aria-labelledby="home-heading">
+      <div class="hero">
+        <p class="kicker kicker--light">Le centre de médias de l'École AFRAM</p>
+        <h1 id="home-heading">Le savoir, les idées et le monde de demain.</h1>
+        <p class="hero__lead">Émissions, interviews, reportages et podcasts produits avec les étudiants, les enseignants et les professionnels. Informer, former, inspirer et connecter.</p>
+        <p class="hero__actions">
+          <a class="btn btn--yellow" href="#tv">▶ Regarder AFRAM TV</a>
+          <a class="btn btn--light" href="#radio">🎧 Écouter AFRAM RADIO</a>
+          <a class="btn btn--light" href="#lab/soumettre">Soumettre un projet</a>
+        </p>
+      </div>
+
+      <a class="live-banner" id="home-live" href="#tv/direct" hidden>
+        <span class="live-flag live-flag--inline">● EN DIRECT</span>
+        <span id="home-live-title"></span>
+      </a>
+
+      <div class="section-head">
+        <h2>À la une</h2>
+        <a href="#programmes">Toutes les émissions →</a>
+      </div>
+      <div class="tiles" id="home-une"></div>
+
+      <div class="section-head"><h2>Les espaces AFRAM MEDIA</h2></div>
+      <div class="cards cards--espaces" id="home-espaces"></div>
+
+      <div class="section-head"><h2>Quatre domaines</h2></div>
+      <div class="cards" id="home-domaines"></div>
+
+      <div class="cta">
+        <div>
+          <p class="kicker">AFRAM STUDENT LAB</p>
+          <h2>Une idée, un projet ?</h2>
+          <p>Présentez-le au comité. Les projets retenus sont préparés puis présentés sur le plateau d'AFRAM MEDIA devant des enseignants, des professionnels et des entrepreneurs.</p>
+        </div>
+        <a class="btn btn--yellow" href="#lab/soumettre">Soumettre un projet</a>
+      </div>
+    </section>
+
+    <!-- ================= AFRAM TV ================= -->
+    <section class="view" id="view-tv" aria-labelledby="tv-heading" hidden>
+      <h1 class="visually-hidden" id="tv-heading">AFRAM TV</h1>
       <div class="layout">
         <div class="stage">
           <div class="screen" id="tv-screen">
@@ -51,16 +101,16 @@
           </div>
           <article class="details" id="tv-details" aria-live="polite"></article>
         </div>
-        <aside class="playlist" aria-label="Émissions vidéo">
-          <h2 class="playlist__title">Émissions vidéo</h2>
+        <aside class="playlist" aria-label="Vidéos AFRAM TV">
+          <h2 class="playlist__title">AFRAM TV</h2>
           <ul class="episodes" id="tv-list"></ul>
         </aside>
       </div>
     </section>
 
-    <!-- ================= WEB RADIO ================= -->
-    <section class="view" id="view-radio" data-view="radio" aria-labelledby="radio-heading" hidden>
-      <h1 class="visually-hidden" id="radio-heading">Web Radio</h1>
+    <!-- ================= AFRAM RADIO ================= -->
+    <section class="view" id="view-radio" aria-labelledby="radio-heading" hidden>
+      <h1 class="visually-hidden" id="radio-heading">AFRAM RADIO</h1>
       <div class="layout">
         <div class="stage">
           <div class="radio-card" id="radio-card">
@@ -71,64 +121,189 @@
           </div>
           <article class="details" id="radio-details" aria-live="polite"></article>
         </div>
-        <aside class="playlist" aria-label="Émissions radio et podcasts">
-          <h2 class="playlist__title">Radio et podcasts</h2>
+        <aside class="playlist" aria-label="Podcasts AFRAM RADIO">
+          <h2 class="playlist__title">AFRAM RADIO</h2>
           <ul class="episodes" id="radio-list"></ul>
         </aside>
       </div>
     </section>
 
-    <!-- ================= PROGRAMMES ================= -->
-    <section class="view prose" id="view-programmes" data-view="programmes" aria-labelledby="prog-heading" hidden>
-      <p class="kicker">Mois pilote</p>
-      <h1 id="prog-heading">Quatre semaines à l'antenne</h1>
-      <p class="lead">Onze émissions enregistrées. Chaque semaine, un binôme étudiant prépare un sujet avec un enseignant et invite un professionnel ou un ancien étudiant à partager son expérience.</p>
-      <p class="progress" id="progress"></p>
+    <!-- ================= TALKS ================= -->
+    <section class="view prose" id="view-talks" aria-labelledby="talks-heading" hidden>
+      <p class="kicker">AFRAM TALKS</p>
+      <h1 id="talks-heading">Conférences, masterclass et rencontres</h1>
+      <p class="lead">Un espace de conférences, de discussions et de partage d'expériences. AFRAM TALKS reçoit des enseignants, des entrepreneurs, des dirigeants, des experts et des personnalités.</p>
+      <h2>Les rendez-vous</h2>
+      <div class="cards" id="talks-shows"></div>
+      <h2>Sessions</h2>
+      <div class="tiles" id="talks-episodes"></div>
+    </section>
 
+    <!-- ================= INSIGHTS ================= -->
+    <section class="view prose" id="view-insights" aria-labelledby="insights-heading" hidden>
+      <p class="kicker">AFRAM INSIGHTS</p>
+      <h1 id="insights-heading">Analyses et décryptages</h1>
+      <p class="lead">Études, décryptages, analyses économiques, questions de société, innovation, management, technologies et environnement : les savoirs de l'École AFRAM rendus accessibles au-delà du campus.</p>
+      <div class="filters" id="insights-filters" role="group" aria-label="Filtrer par domaine"></div>
+      <div class="articles" id="insights-list"></div>
+    </section>
+
+    <!-- ================= STUDENT LAB ================= -->
+    <section class="view prose" id="view-lab" aria-labelledby="lab-heading" hidden>
+      <p class="kicker">AFRAM STUDENT LAB</p>
+      <h1 id="lab-heading">Le laboratoire des idées</h1>
+      <p class="lead">Un dispositif organisé de détection et de valorisation des idées étudiantes : transformer ses connaissances et ses idées en projets présentables, structurés et potentiellement réalisables.</p>
+
+      <h2>Du formulaire au plateau</h2>
+      <ol class="timeline">
+        <li><strong>Collecte.</strong> Vous soumettez votre idée avec le formulaire ci-dessous.</li>
+        <li><strong>Sélection.</strong> Un comité examine les propositions selon leur pertinence, leur cohérence et leur potentiel.</li>
+        <li><strong>Préparation.</strong> Les projets retenus bénéficient d'une préparation à la présentation.</li>
+        <li><strong>Pitch audiovisuel.</strong> Les étudiants présentent leur projet sur le plateau d'AFRAM MEDIA.</li>
+        <li><strong>Évaluation.</strong> Un panel d'enseignants, de professionnels et d'entrepreneurs apporte ses observations et recommandations.</li>
+        <li><strong>Suivi.</strong> Les projets peuvent être suivis dans le temps afin de mesurer leur progression.</li>
+      </ol>
+      <p class="note">Tous les domaines de formation peuvent participer : management, informatique, droit et environnement. L'accompagnement financier et l'incubation ne sont pas inclus automatiquement ; ils pourront être développés avec des partenaires dédiés.</p>
+
+      <h2>Les émissions du Lab</h2>
+      <div class="cards" id="lab-shows"></div>
+
+      <h2>Projets retenus</h2>
+      <div class="cards" id="lab-projets"></div>
+
+      <h2 id="soumettre">Soumettre un projet</h2>
+      <form class="form" id="lab-form" novalidate>
+        <p class="form__closed" id="lab-closed" hidden>Les candidatures ne sont pas encore ouvertes. Revenez bientôt ou renseignez-vous auprès de l'école.</p>
+        <div class="form__grid">
+          <label>Nom du porteur de projet <span class="req">*</span><input name="nom" required maxlength="120" autocomplete="name"></label>
+          <label>Formation <span class="req">*</span><input name="formation" required maxlength="120" placeholder="ex. Licence 2 Management"></label>
+          <label>Domaine
+            <select name="domaine">
+              <option value="">Choisir…</option>
+              <option>Management</option><option>Informatique</option><option>Droit</option><option>Environnement</option><option>Plusieurs domaines</option>
+            </select>
+          </label>
+          <label>Public cible<input name="cible" maxlength="200"></label>
+        </div>
+        <label>Présentation de l'idée <span class="req">*</span><textarea name="idee" required rows="3" maxlength="1500"></textarea></label>
+        <label>Problème identifié <span class="req">*</span><textarea name="probleme" required rows="3" maxlength="1500"></textarea></label>
+        <label>Solution proposée <span class="req">*</span><textarea name="solution" required rows="3" maxlength="1500"></textarea></label>
+        <label>Besoins éventuels<textarea name="besoins" rows="2" maxlength="1000" placeholder="Accompagnement, matériel, partenaires…"></textarea></label>
+        <div class="form__grid">
+          <label>E-mail <span class="req">*</span><input name="email" type="email" required maxlength="160" autocomplete="email"></label>
+          <label>Téléphone<input name="telephone" type="tel" maxlength="40" autocomplete="tel"></label>
+        </div>
+        <label class="check"><input type="checkbox" name="accord" required> J'accepte que l'École AFRAM utilise ces informations pour étudier mon projet et me recontacter. <span class="req">*</span></label>
+        <p class="form__actions"><button class="btn" type="submit">Envoyer le projet</button></p>
+        <p class="form__status" role="status" aria-live="polite"></p>
+      </form>
+    </section>
+
+    <!-- ================= PROGRAMMES ================= -->
+    <section class="view prose" id="view-programmes" aria-labelledby="prog-heading" hidden>
+      <p class="kicker">Programmes</p>
+      <h1 id="prog-heading">Toutes les émissions</h1>
+      <p class="lead">Chaque émission a son identité et son rendez-vous. La programmation équilibre contenus académiques, productions étudiantes, divertissement intelligent et sujets professionnels.</p>
+      <div class="filters" id="prog-filters"></div>
+      <div class="cards" id="prog-catalogue"></div>
+
+      <h2 id="pilote">Le mois pilote : quatre semaines à l'antenne</h2>
+      <p>Onze émissions enregistrées autour d'un premier thème : <em>« Que deviennent les ordinateurs que nous remplaçons ? »</em> Chaque semaine, un binôme étudiant prépare un sujet avec un enseignant et invite un professionnel ou un ancien étudiant.</p>
+      <p class="progress" id="progress"></p>
       <div class="grid-wrap">
         <table class="grille" id="grille">
           <thead><tr><th scope="col">Semaine</th><th scope="col">Lundi</th><th scope="col">Mercredi</th><th scope="col">Vendredi</th></tr></thead>
           <tbody></tbody>
         </table>
       </div>
-
-      <h2>Les rendez-vous</h2>
-      <div class="cards" id="emissions"></div>
     </section>
 
-    <!-- ================= LE PROJET ================= -->
-    <section class="view prose" id="view-projet" data-view="projet" aria-labelledby="projet-heading" hidden>
-      <p class="kicker">Le projet</p>
-      <h1 id="projet-heading">Un studio au service des étudiants</h1>
-      <p class="lead">Un studio commun à la vidéo et à la radio en ligne. Encadrés par des enseignants, les étudiants y apprennent à préparer un entretien, à expliquer un projet et à produire une émission de bout en bout.</p>
+    <!-- ================= FICHE ÉMISSION ================= -->
+    <section class="view prose" id="view-emission" aria-live="polite" hidden></section>
 
-      <h2>Une première émission pour réunir quatre disciplines</h2>
-      <blockquote>« Que deviennent les ordinateurs que nous remplaçons ? »</blockquote>
-      <p>Un étudiant interroge un technicien sur les possibilités de réparation. Ses camarades étudient le coût du réemploi, les questions de confidentialité et le devenir des déchets électroniques. La Web TV montre le diagnostic du matériel ; la web radio propose un entretien qui décrit les gestes et les choix du technicien, pour que l'auditeur puisse suivre sans écran.</p>
+    <!-- ================= ÉVÉNEMENTS ================= -->
+    <section class="view prose" id="view-evenements" aria-labelledby="events-heading" hidden>
+      <p class="kicker">Événements</p>
+      <h1 id="events-heading">Agenda et retransmissions</h1>
+      <p class="lead">Les temps forts de l'École AFRAM, couverts par AFRAM MEDIA et, selon les capacités techniques, retransmis en direct sur AFRAM TV.</p>
+      <div id="events-list"></div>
+    </section>
 
-      <h2>Ce que chacun peut en retirer</h2>
+    <!-- ================= À PROPOS ================= -->
+    <section class="view prose" id="view-apropos" aria-labelledby="about-heading" hidden>
+      <p class="kicker">À propos</p>
+      <h1 id="about-heading">Un écosystème médiatique pour l'École AFRAM</h1>
+      <p class="lead">AFRAM MEDIA n'est pas une simple Web TV ou une radio en ligne. C'est une vitrine académique, un laboratoire d'idées, un outil de communication institutionnelle et un espace de préparation à la vie active.</p>
+      <p>Une conviction le porte : une école ne doit pas seulement transmettre des connaissances. Elle doit aussi donner à ses étudiants la possibilité de les exprimer, de les expérimenter, de les confronter aux réalités du marché et de les transformer en projets concrets.</p>
+
       <div class="cards">
-        <div class="card"><h3>Étudiants</h3><p>Constituer un portfolio avec une interview, un reportage ou une chronique dont ils ont assuré la production.</p></div>
-        <div class="card"><h3>Enseignants</h3><p>Confier un sujet pratique à une équipe et évaluer la qualité des sources, la clarté et le travail collectif.</p></div>
-        <div class="card"><h3>Futurs étudiants</h3><p>Découvrir les travaux des étudiants et poser des questions avant une journée portes ouvertes.</p></div>
-        <div class="card"><h3>Professionnels</h3><p>Présenter un métier et proposer aux étudiants une problématique issue de leur activité.</p></div>
+        <div class="card"><h3>Vision</h3><p>Faire d'AFRAM MEDIA une plateforme académique de référence au Gabon, qui rapproche les connaissances, les idées, les étudiants, les professionnels et les entreprises.</p></div>
+        <div class="card"><h3>Mission</h3><p>Informer, former, inspirer et connecter. Permettre à chaque étudiant de découvrir des parcours, d'acquérir des compétences, de présenter ses idées et de comprendre les attentes du monde professionnel.</p></div>
+        <div class="card"><h3>Positionnement</h3><p>Un média académique moderne, professionnel et ouvert, qui associe communication institutionnelle, production audiovisuelle, valorisation des savoirs et accompagnement vers l'entrepreneuriat et l'emploi.</p></div>
+      </div>
+
+      <h2>Cinq piliers éditoriaux</h2>
+      <ol class="piliers" id="apropos-piliers"></ol>
+
+      <h2>Le studio</h2>
+      <div class="cards">
+        <div class="card"><h3>Plateau audiovisuel</h3><p>Interviews, débats, magazines et émissions, avec un décor modulable.</p></div>
+        <div class="card"><h3>Radio et podcast</h3><p>Un espace traité acoustiquement pour les productions audio.</p></div>
+        <div class="card"><h3>Régie technique</h3><p>Le contrôle et la coordination des caméras, du son et de la diffusion.</p></div>
+        <div class="card"><h3>Postproduction</h3><p>Le montage, l'habillage et la finalisation des contenus.</p></div>
       </div>
 
       <h2>De la préparation à la publication</h2>
       <ol class="steps">
-        <li><strong>Préparer.</strong> Le binôme prépare une fiche de sources et recueille l'accord de l'invité pour les usages prévus.</li>
-        <li><strong>Enregistrer.</strong> Un étudiant présente, l'autre assure la prise de son ; ils échangent leurs rôles la semaine suivante. Le technicien vérifie les niveaux et enregistre un essai au casque.</li>
+        <li><strong>Préparer.</strong> L'équipe prépare une fiche de sources et recueille l'accord des invités pour les usages prévus.</li>
+        <li><strong>Enregistrer.</strong> Les étudiants présentent et assurent la technique, en échangeant leurs rôles d'une émission à l'autre.</li>
         <li><strong>Vérifier.</strong> Après le montage, l'enseignant vérifie les faits.</li>
-        <li><strong>Publier.</strong> Le référent de l'école valide le titre, les autorisations et la version finale avant la publication.</li>
+        <li><strong>Publier.</strong> Le référent de l'école valide le titre, les autorisations et la version finale.</li>
       </ol>
+
+      <h2>Le projet</h2>
+      <p>AFRAM MEDIA est une proposition portée par Ultimate Factory pour l'École AFRAM, à Libreville (Gabon), en décembre 2026.</p>
+
+      <h2 id="contact">Nous écrire</h2>
+      <form class="form" id="contact-form" novalidate>
+        <p class="form__closed" id="contact-closed" hidden>Le formulaire de contact n'est pas encore ouvert.</p>
+        <div class="form__grid">
+          <label>Nom <span class="req">*</span><input name="nom" required maxlength="120" autocomplete="name"></label>
+          <label>E-mail <span class="req">*</span><input name="email" type="email" required maxlength="160" autocomplete="email"></label>
+        </div>
+        <label>Objet
+          <select name="objet">
+            <option>Question générale</option>
+            <option>Proposer un sujet ou un invité</option>
+            <option>Entreprise : partenariat éditorial</option>
+            <option>Presse</option>
+          </select>
+        </label>
+        <label>Message <span class="req">*</span><textarea name="message" required rows="5" maxlength="3000"></textarea></label>
+        <p class="form__actions"><button class="btn" type="submit">Envoyer</button></p>
+        <p class="form__status" role="status" aria-live="polite"></p>
+      </form>
+    </section>
+
+    <!-- ================= RECHERCHE ================= -->
+    <section class="view prose" id="view-recherche" aria-labelledby="search-heading" hidden>
+      <p class="kicker">Recherche</p>
+      <h1 id="search-heading">Résultats</h1>
+      <div id="search-results" aria-live="polite"></div>
     </section>
   </main>
 
   <footer class="footer">
-    <span>Web TV + Web Radio · École AFRAM</span>
-    <span class="footer__keys">Raccourcis : <kbd>Espace</kbd> lecture · <kbd>↑</kbd><kbd>↓</kbd> émission précédente / suivante · <kbd>M</kbd> muet · <kbd>F</kbd> plein écran</span>
+    <div class="footer__brand">
+      <strong>AFRAM MEDIA</strong>
+      <span>The knowledge. The ideas. The future.</span>
+      <span>École AFRAM · Libreville, Gabon</span>
+    </div>
+    <nav class="footer__social" id="footer-social" aria-label="Réseaux sociaux"></nav>
+    <span class="footer__keys">Lecteurs : <kbd>Espace</kbd> lecture · <kbd>↑</kbd><kbd>↓</kbd> épisode précédent / suivant · <kbd>M</kbd> muet · <kbd>F</kbd> plein écran</span>
   </footer>
 
+  <script src="catalogue.js"></script>
   <script src="programmes.js"></script>
   <script src="app.js"></script>
 </body>

@@ -1,96 +1,120 @@
-# Web TV + Web Radio — École AFRAM
+# AFRAM MEDIA — École AFRAM
 
-La page de l'école qui réunit les vidéos sous-titrées et les podcasts du studio étudiant. Premier thème : *« Que deviennent les ordinateurs que nous remplaçons ? »*
+La plateforme du centre de médias et de communication académique de l'École AFRAM (Libreville, Gabon), d'après le dossier « Projet de création d'AFRAM MEDIA » (Ultimate Factory, décembre 2026).
 
-La page a quatre onglets :
+*The knowledge. The ideas. The future.*
 
-- **Web TV** : les vidéos (L'agenda AFRAM, Projets en images, la table ronde), avec sous-titres.
-- **Web Radio** : les entretiens « Une question, un métier » et le podcast de la table ronde, avec chapitres cliquables.
-- **Programmes** : la grille du mois pilote (4 semaines, 11 émissions) et ce qui est déjà publié.
-- **Le projet** : le studio, les publics et le circuit de validation.
+## Ce que contient le site
 
-C'est une page statique en HTML, CSS et JavaScript, sans compilation ni serveur applicatif. Elle charge seulement ses propres fichiers, sans script ni police externes.
+| Section          | Contenu                                                                                              |
+|------------------|------------------------------------------------------------------------------------------------------|
+| **Accueil**      | Contenus à la une, accès à TV et Radio, les sept espaces, les quatre domaines, appel au Student Lab, bandeau du direct. |
+| **AFRAM TV**     | Lecteur vidéo (MP4, WebM, flux HLS `.m3u8`), sous-titres, direct.                                     |
+| **AFRAM RADIO**  | Lecteur audio, podcasts, chapitres cliquables.                                                        |
+| **Talks**        | MEET THE CEO, THE AFRAM DEBATE, AFRAM MASTERCLASS, la table ronde, et leurs sessions.                 |
+| **Insights**     | Articles, analyses et décryptages, filtrés par domaine.                                               |
+| **Student Lab**  | Les six étapes, les émissions du Lab, les projets retenus et le **formulaire de soumission**.         |
+| **Programmes**   | Les 22 émissions, filtrables par espace et par domaine, une fiche par émission, la grille du mois pilote. |
+| **Événements**   | Agenda à venir et passé, retransmissions en direct.                                                   |
+| **À propos**     | Vision, mission, positionnement, piliers éditoriaux, studio, circuit de publication, **formulaire de contact**. |
+| **Recherche**    | Dans les émissions, épisodes, articles, événements, projets, espaces et domaines.                      |
 
-## Voir la page
+Le site est adapté aux téléphones et chaque page a sa propre adresse, que l'on peut partager (`#programmes/startup`, `#radio/s1-question`, `#programmes/domaine/droit`…).
 
-Dans le dossier du projet :
+C'est un site statique en HTML, CSS et JavaScript, sans compilation ni serveur applicatif. Il ne charge que ses propres fichiers.
+
+## Voir le site
 
 ```sh
 python3 -m http.server 8000
 ```
 
-puis ouvrir http://localhost:8000. Ouvrir `index.html` directement depuis le disque ne suffit pas : le navigateur bloque alors les sous-titres.
+puis ouvrir http://localhost:8000. (Ouvrir `index.html` directement depuis le disque bloque les sous-titres.)
 
-Pour la mettre en ligne, copier le dossier sur n'importe quel hébergement de fichiers statiques : le serveur web de l'école, GitHub Pages, Netlify, etc.
+Pour le mettre en ligne, copier le dossier sur n'importe quel hébergement de fichiers statiques : serveur de l'école, GitHub Pages, Netlify, etc.
 
-## Publier une émission
+## Où modifier quoi
 
-Tout se règle dans **`programmes.js`**. Tant qu'une émission n'a pas de fichier, elle apparaît « À venir » et ne peut pas être lue.
+| Fichier           | Contenu                                                                                          |
+|-------------------|--------------------------------------------------------------------------------------------------|
+| `programmes.js`   | Les **réglages** (date du mois pilote, direct, formulaires, réseaux sociaux) et les **épisodes**. |
+| `catalogue.js`    | Les **espaces**, **domaines**, **piliers**, **émissions**, et les listes **articles**, **événements**, **projets retenus**. |
+| `media/`          | Les vidéos, sons, sous-titres et images publiés.                                                 |
 
-1. Déposer le fichier dans le dossier `media/`, ou sur l'hébergement vidéo de l'école.
-2. Dans `programmes.js`, trouver l'émission (par exemple `id: "s1-question"`) et renseigner son adresse :
+Chaque liste de `catalogue.js` commence par un exemple en commentaire, à recopier.
 
-   | Champ       | Pour                    | Formats                                   |
-   |-------------|-------------------------|-------------------------------------------|
-   | `video`     | Web TV                  | MP4, WebM, ou flux HLS `.m3u8`            |
-   | `subtitles` | sous-titres de la vidéo | WebVTT `.vtt`                             |
-   | `poster`    | image avant lecture     | JPG, PNG (facultatif)                     |
-   | `audio`     | Web Radio et podcast    | MP3, M4A, OGG                             |
+### Publier un épisode
+
+Un épisode sans fichier apparaît « À venir » et ne peut pas être lu.
+
+1. Déposer le fichier dans `media/` (ou sur l'hébergement vidéo de l'école).
+2. Dans `programmes.js`, renseigner son adresse :
+
+   | Champ       | Pour                      | Formats                         |
+   |-------------|---------------------------|---------------------------------|
+   | `video`     | AFRAM TV                  | MP4, WebM, ou flux HLS `.m3u8`  |
+   | `subtitles` | sous-titres de la vidéo   | WebVTT `.vtt`                   |
+   | `poster`    | image avant lecture       | JPG, PNG (facultatif)           |
+   | `audio`     | AFRAM RADIO et podcast    | MP3, M4A, OGG                   |
+
+3. Pour un nouvel épisode hors du mois pilote, ajouter une entrée avec une **date** :
 
    ```js
-   audio: "media/s1-question.mp3",
+   { id: "ceo-01", emission: "ceo", date: "2027-02-10", minutes: 30,
+     title: "Rencontre avec…", guest: "…", description: "…",
+     domaine: "management", video: "media/ceo-01.mp4" },
    ```
 
-3. Publier les fichiers modifiés. L'émission devient lisible et le compteur de l'onglet Programmes avance.
+   `emission` est la clé d'une émission de `catalogue.js` (`ceo`, `startup`, `jobready`…). L'épisode apparaît alors dans AFRAM TV ou RADIO, sur la fiche de l'émission, dans son espace (Talks, Student Lab…) et à la une.
 
 La publication suit le circuit prévu : fiche sources, accord des invités, vérification par l'enseignant, validation par le référent de l'école.
 
-### Sous-titres
+**Sous-titres.** Si les sous-titres sont sur un autre serveur que le site, ce serveur doit autoriser l'accès (en-tête `Access-Control-Allow-Origin`), pour le `.vtt` **et** pour la vidéo. Le plus simple : tout mettre dans `media/`.
 
-Un fichier WebVTT commence par `WEBVTT`, puis une réplique par bloc :
+**Chapitres.** Pour un entretien radio, `chapters` donne le début de chaque partie, en secondes. Le serveur qui héberge l'audio doit accepter les requêtes partielles (c'est le cas des serveurs web courants).
 
-```
-WEBVTT
+### Ajouter une émission
 
-00:00:00.000 --> 00:00:04.000
-Bonjour et bienvenue dans l'agenda AFRAM.
-```
+Dans `AFRAM_EMISSIONS` de `catalogue.js`, ajouter une entrée : nom, `espace` (tv, radio, talks, insights, lab, campus, career), `kind`, `pilier` (1 à 5), `domaines`, `concept`, et au besoin `objectif`, `deroulement`, `themes` ou `criteres`. La fiche et les filtres se créent seuls.
 
-Si les sous-titres sont sur un autre serveur que la page, ce serveur doit autoriser l'accès (en-tête `Access-Control-Allow-Origin`), pour le fichier `.vtt` **et** pour la vidéo. Le plus simple : mettre les deux dans `media/`.
+L'espace de chaque émission du dossier est une proposition : le dossier ne le précise pas toujours (par exemple AFRAM LAW REVIEW et YOUTH VOICES sont rangées dans AFRAM RADIO). Il suffit de changer `espace` pour les déplacer.
 
-### Chapitres
+## Réglages (`programmes.js`, `AFRAM_CONFIG`)
 
-Pour les entretiens radio, `chapters` donne le début de chaque partie, en secondes. Ils reprennent le déroulé de 10 minutes du dossier (0, 1, 4, 7 et 9 minutes) et peuvent être ajustés au montage réel. Pour que les chapitres fonctionnent, le serveur qui héberge l'audio doit permettre de se déplacer dans le fichier (requêtes partielles, ce que font les serveurs web courants).
+- **`pilotStart`** : premier lundi du mois pilote (`"2027-01-04"`). Les dates de diffusion s'affichent alors.
+- **`live.url`** : flux HLS `.m3u8` du direct (scénario B). Un bandeau « En direct » apparaît sur l'accueil, l'agenda et en tête d'AFRAM TV. Vide = pas de direct.
+- **`lab`** et **`contact`** : où envoyer les formulaires.
+  - `endpoint` : une adresse **https** qui reçoit le formulaire en JSON (POST) : service de formulaires ou serveur de l'école. Le visiteur voit « Merci, votre message a bien été envoyé ».
+  - `email` : à défaut, le formulaire ouvre la messagerie du visiteur avec le message prérempli, qu'il n'a plus qu'à envoyer.
+  - Sans l'un ni l'autre, le formulaire est affiché mais **fermé**, avec un message.
+- **`questionsEmail`** : adresse qui reçoit les questions du public pour les invités. Un bouton « Poser une question » apparaît sur les épisodes.
+- **`social`** : adresses des pages Facebook, Instagram, YouTube, LinkedIn, TikTok, affichées en pied de page.
 
-## Réglages
+## Ce qui demandera un serveur
 
-En haut de `programmes.js`, dans `AFRAM_CONFIG` :
+Le dossier prévoit aussi un **espace d'administration**, la **gestion des utilisateurs autorisés** et des **statistiques de consultation**. Un site statique ne peut pas les assurer seul. Deux voies :
 
-- **`pilotStart`** : date du premier lundi du mois pilote, par exemple `"2027-01-04"`. Les dates de diffusion s'affichent alors à côté de chaque émission. Avec `null`, la page indique seulement la semaine et le jour.
-- **`live.url`** : adresse d'un flux HLS `.m3u8` pour l'option B (studio avec direct). Une entrée « Direct » apparaît en tête de la Web TV. Vide = pas de direct.
-- **`questionsEmail`** : adresse de l'école qui reçoit les questions du public pour les invités. Un bouton « Poser une question » apparaît sur les entretiens. Vide = pas de bouton.
+- garder ce site et ajouter les briques extérieures : un service de formulaires pour `endpoint`, un outil de mesure d'audience, et la publication des fichiers par l'équipe (dépôt Git ou dossier partagé) ;
+- ou brancher le site sur un CMS ou une application avec base de données, quand le volume de contenus le justifiera.
 
-Les titres, les invités, les questions des étudiants et les descriptions de chaque émission se modifient au même endroit.
+## Raccourcis des lecteurs
 
-## Raccourcis clavier
-
-| Touche     | Action                          |
-|------------|---------------------------------|
-| Espace     | lecture / pause                 |
-| ↑ / ↓      | émission précédente / suivante  |
-| M          | couper le son                   |
-| F          | plein écran (Web TV)            |
-
-Chaque émission a sa propre adresse (`#tv/s1-agenda`, `#radio/s1-question`), que l'on peut partager.
+| Touche | Action                          |
+|--------|---------------------------------|
+| Espace | lecture / pause                 |
+| ↑ / ↓  | épisode précédent / suivant     |
+| M      | couper le son                   |
+| F      | plein écran (AFRAM TV)          |
 
 ## Fichiers
 
 ```
-index.html       la page
-styles.css       la mise en forme (couleurs AFRAM)
-app.js           le lecteur, les listes et la grille
-programmes.js    la programmation et les réglages
+index.html       le site
+styles.css       la mise en forme (charte AFRAM MEDIA)
+app.js           lecteurs, pages, filtres, recherche, formulaires
+catalogue.js     espaces, domaines, émissions, articles, événements, projets
+programmes.js    réglages et épisodes
 assets/          le logo de l'école
-media/           les vidéos, sons et sous-titres publiés
-vendor/          hls.js, pour lire les flux .m3u8 (licence Apache-2.0)
+media/           les fichiers publiés
+vendor/          hls.js, pour les flux .m3u8 (licence Apache-2.0)
 ```
