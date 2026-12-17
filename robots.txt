@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+
+# À la mise en ligne, indiquer l'adresse du plan du site :
+# Sitemap: https://VOTRE-DOMAINE/sitemap.xml

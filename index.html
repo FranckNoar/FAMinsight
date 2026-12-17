@@ -4,21 +4,44 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy"
-        content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https: http: data:; media-src 'self' https: http: blob:; connect-src 'self' https: http:; worker-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+        content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https: http: data:; media-src 'self' https: http: blob:; connect-src 'self' https: http:; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta name="description" content="AFRAM MEDIA, le centre de médias et de communication académique de l'École AFRAM : AFRAM TV, AFRAM RADIO, Talks, Insights, Student Lab, Career et Campus.">
   <title>AFRAM MEDIA — École AFRAM</title>
   <meta name="claude:search" content="Plateforme de médias d'une école : web TV, web radio, podcasts, catalogue d'émissions, laboratoire de projets étudiants, agenda et recherche. On y regarde des vidéos, écoute des entretiens, parcourt les émissions par domaine et soumet un projet. Bleu profond, bleu électrique et jaune, en français.">
 
-  <link rel="icon" href="assets/afram-logo.png">
+  <meta name="theme-color" content="#1c1f6e">
+  <meta name="color-scheme" content="light dark">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="AFRAM MEDIA">
+  <meta property="og:title" content="AFRAM MEDIA — École AFRAM">
+  <meta property="og:description" content="AFRAM TV, AFRAM RADIO, podcasts, émissions et projets étudiants de l'École AFRAM, à Libreville.">
+  <meta property="og:image" content="assets/og-image.png">
+  <meta property="og:locale" content="fr_FR">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="assets/favicon.png" type="image/png">
+  <link rel="apple-touch-icon" href="assets/icon-192.png">
+  <link rel="manifest" href="manifest.webmanifest">
   <link rel="stylesheet" href="styles.css">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Organization",
+    "name": "AFRAM MEDIA",
+    "slogan": "The knowledge. The ideas. The future.",
+    "parentOrganization": { "@type": "EducationalOrganization", "name": "École AFRAM" },
+    "address": { "@type": "PostalAddress", "addressLocality": "Libreville", "addressCountry": "GA" },
+    "logo": "assets/afram-logo.png"
+  }
+  </script>
 </head>
 <body>
   <a class="skip" href="#main">Aller au contenu</a>
 
   <header class="topbar">
     <div class="topbar__inner">
-      <a class="brand" href="#accueil" aria-label="AFRAM MEDIA, accueil">
-        <img src="assets/afram-logo.png" alt="" width="56" height="56">
+      <a class="brand" href="#accueil">
+        <img src="assets/afram-logo-96.png" alt="" width="48" height="48">
         <span class="brand__text">
           <span class="brand__title">AFRAM <span class="brand__media">MEDIA</span></span>
           <span class="brand__sub">The knowledge. The ideas. The future.</span>
@@ -29,21 +52,25 @@
         <input id="search-input" type="search" placeholder="Rechercher une émission, un thème…" autocomplete="off" maxlength="80">
         <button class="search__btn" type="submit" aria-label="Lancer la recherche">⌕</button>
       </form>
+      <button class="prefs-btn" id="prefs-open" type="button" aria-haspopup="dialog">Préférences</button>
     </div>
     <nav class="tabs" aria-label="Sections">
       <a class="tab" href="#accueil" data-tab="accueil">Accueil</a>
       <a class="tab" href="#tv" data-tab="tv">AFRAM TV</a>
       <a class="tab" href="#radio" data-tab="radio">AFRAM RADIO</a>
+      <a class="tab" href="#programmes" data-tab="programmes">Programmes</a>
+      <a class="tab" href="#medias" data-tab="medias">Médias</a>
       <a class="tab" href="#talks" data-tab="talks">Talks</a>
       <a class="tab" href="#insights" data-tab="insights">Insights</a>
       <a class="tab" href="#lab" data-tab="lab">Student Lab</a>
-      <a class="tab" href="#programmes" data-tab="programmes">Programmes</a>
       <a class="tab" href="#evenements" data-tab="evenements">Événements</a>
       <a class="tab" href="#apropos" data-tab="apropos">À propos</a>
+      <a class="tab" href="#contact" data-tab="contact">Contact</a>
     </nav>
   </header>
 
-  <main id="main">
+  <main id="main" tabindex="-1">
+    <nav class="breadcrumb" id="breadcrumb" aria-label="Fil d'Ariane" hidden></nav>
     <!-- ================= ACCUEIL ================= -->
     <section class="view" id="view-accueil" aria-labelledby="home-heading">
       <div class="hero">
@@ -101,6 +128,15 @@
             </div>
             <span class="live-flag" id="tv-live-flag" hidden>● EN DIRECT</span>
           </div>
+          <div class="playerbar" id="tv-bar">
+            <label class="playerbar__quality" id="tv-quality-wrap" hidden>Qualité
+              <select id="tv-quality"></select>
+            </label>
+            <button class="pbtn" id="tv-pip" type="button" hidden>Image dans l'image</button>
+            <button class="pbtn" id="tv-cinema" type="button" aria-pressed="false">Mode cinéma</button>
+            <button class="pbtn" id="tv-share" type="button">Partager</button>
+            <p class="playerbar__next" id="tv-next" hidden></p>
+          </div>
           <article class="details" id="tv-details" aria-live="polite"></article>
         </div>
         <aside class="playlist" aria-label="Vidéos AFRAM TV">
@@ -120,7 +156,17 @@
             <div class="radio-card__meta" id="radio-meta"></div>
             <audio id="radio-audio" controls preload="metadata"></audio>
             <p class="radio-card__soon" id="radio-soon" hidden></p>
+            <div class="radio-card__actions">
+              <button class="pbtn pbtn--light" id="radio-share" type="button">Partager</button>
+              <p class="radio-card__next" id="radio-next" hidden></p>
+            </div>
           </div>
+          <section class="nowplaying" id="radio-now" aria-labelledby="radio-now-title" hidden>
+            <h2 id="radio-now-title">À l'antenne</h2>
+            <dl class="nowplaying__grid" id="radio-now-grid"></dl>
+            <h3>Derniers titres diffusés</h3>
+            <ol class="nowplaying__history" id="radio-history"></ol>
+          </section>
           <article class="details" id="radio-details" aria-live="polite"></article>
         </div>
         <aside class="playlist" aria-label="Podcasts AFRAM RADIO">
@@ -209,6 +255,13 @@
       <div class="filters" id="prog-filters"></div>
       <div class="cards" id="prog-catalogue"></div>
 
+      <h2 id="grilles">Grilles de la semaine</h2>
+      <div class="gridtabs" role="tablist" aria-label="Grille">
+        <button class="filter is-on" role="tab" id="gt-tv" aria-selected="true" aria-controls="grille-semaine" data-canal="tv" type="button">AFRAM TV</button>
+        <button class="filter" role="tab" id="gt-radio" aria-selected="false" aria-controls="grille-semaine" data-canal="radio" type="button">AFRAM RADIO</button>
+      </div>
+      <div class="week" id="grille-semaine" role="tabpanel" aria-labelledby="gt-tv"></div>
+
       <h2 id="pilote">Le mois pilote : quatre semaines à l'antenne</h2>
       <p>Onze émissions enregistrées autour d'un premier thème : <em>« Que deviennent les ordinateurs que nous remplaçons ? »</em> Chaque semaine, un binôme étudiant prépare un sujet avec un enseignant et invite un professionnel ou un ancien étudiant.</p>
       <p class="progress" id="progress"></p>
@@ -266,25 +319,116 @@
       <h2>Le projet</h2>
       <p>AFRAM MEDIA est une proposition portée par Ultimate Factory pour l'École AFRAM, à Libreville (Gabon), en décembre 2026.</p>
 
-      <h2 id="contact">Nous écrire</h2>
+      <h2>L'équipe</h2>
+      <div class="cards" id="apropos-equipe"></div>
+
+      <h2>Partenaires</h2>
+      <div class="cards" id="apropos-partenaires"></div>
+
+      <p class="cta-inline"><a class="btn" href="#contact">Nous écrire</a> <a class="btn btn--ghost" href="#faq">Questions fréquentes</a></p>
+    </section>
+
+    <!-- ================= MÉDIAS ================= -->
+    <section class="view prose" id="view-medias" aria-labelledby="medias-heading" hidden>
+      <p class="kicker">Médias</p>
+      <h1 id="medias-heading">Toutes les vidéos et tous les podcasts</h1>
+      <p class="lead">Replays, reportages, interviews, débats et podcasts : retrouvez un épisode par émission, par date, par invité ou par thème.</p>
+      <form class="mfilters" id="medias-form" role="search">
+        <label>Rechercher<input id="mf-q" type="search" maxlength="80" placeholder="Titre, invité, thème…"></label>
+        <label>Format
+          <select id="mf-type"><option value="">Tous</option><option value="video">Vidéos</option><option value="audio">Audio et podcasts</option></select>
+        </label>
+        <label>Émission<select id="mf-emission"><option value="">Toutes</option></select></label>
+        <label>Domaine<select id="mf-domaine"><option value="">Tous</option></select></label>
+        <label class="check"><input id="mf-dispo" type="checkbox"> Disponibles seulement</label>
+      </form>
+      <p class="note" id="medias-count" role="status"></p>
+      <div class="tiles" id="medias-list"></div>
+    </section>
+
+    <!-- ================= CONTACT ================= -->
+    <section class="view prose" id="view-contact" aria-labelledby="contact-heading" hidden>
+      <p class="kicker">Contact</p>
+      <h1 id="contact-heading">Écrire à AFRAM MEDIA</h1>
+      <p class="lead">Une question, un sujet ou un invité à proposer, un partenariat éditorial ou publicitaire : l'équipe vous répond.</p>
+      <dl class="coords" id="contact-coords"></dl>
       <form class="form" id="contact-form" novalidate>
         <p class="form__closed" id="contact-closed" hidden>Le formulaire de contact n'est pas encore ouvert.</p>
         <div class="form__grid">
-          <label>Nom <span class="req">*</span><input name="nom" required maxlength="120" autocomplete="name"></label>
-          <label>E-mail <span class="req">*</span><input name="email" type="email" required maxlength="160" autocomplete="email"></label>
+          <label>Nom <span class="req">*</span><input id="cf-nom" name="nom" required maxlength="120" autocomplete="name"></label>
+          <label>E-mail <span class="req">*</span><input id="cf-email" name="email" type="email" required maxlength="160" autocomplete="email"></label>
         </div>
         <label>Objet
-          <select name="objet">
-            <option>Question générale</option>
-            <option>Proposer un sujet ou un invité</option>
-            <option>Entreprise : partenariat éditorial</option>
-            <option>Presse</option>
+          <select id="cf-objet" name="objet">
+            <option value="question">Question générale</option>
+            <option value="sujet">Proposer un sujet ou un invité</option>
+            <option value="partenariat">Entreprise : partenariat éditorial</option>
+            <option value="publicite">Publicité et parrainage</option>
+            <option value="presse">Presse</option>
+            <option value="donnees">Mes données personnelles</option>
           </select>
         </label>
-        <label>Message <span class="req">*</span><textarea name="message" required rows="5" maxlength="3000"></textarea></label>
+        <label>Message <span class="req">*</span><textarea id="cf-message" name="message" required rows="5" maxlength="3000"></textarea></label>
+        <label class="check"><input id="cf-accord" type="checkbox" name="accord" required> J'accepte que l'École AFRAM utilise ces informations pour me répondre (voir la <a href="#confidentialite">politique de confidentialité</a>). <span class="req">*</span></label>
+        <p class="hp" aria-hidden="true"><label>Ne pas remplir<input name="site_web" tabindex="-1" autocomplete="off"></label></p>
         <p class="form__actions"><button class="btn" type="submit">Envoyer</button></p>
         <p class="form__status" role="status" aria-live="polite"></p>
       </form>
+    </section>
+
+    <!-- ================= PUBLICITÉ ================= -->
+    <section class="view prose" id="view-publicite" aria-labelledby="pub-heading" hidden>
+      <p class="kicker">Annonceurs et partenaires</p>
+      <h1 id="pub-heading">Faire connaître votre organisation sur AFRAM MEDIA</h1>
+      <p class="lead">Associez votre marque à un média académique : émissions consacrées aux métiers, à l'entrepreneuriat et à l'innovation, regardées et écoutées par des étudiants, des enseignants et des professionnels.</p>
+      <h2>Formats proposés</h2>
+      <div class="cards" id="pub-formats"></div>
+      <h2>Nos engagements</h2>
+      <ul class="bullets">
+        <li>Les contenus sponsorisés et les publireportages sont toujours signalés comme tels.</li>
+        <li>La ligne éditoriale reste sous la responsabilité de l'École AFRAM : un partenaire ne valide pas le contenu des émissions.</li>
+        <li>Les chiffres d'audience communiqués sont mesurés, jamais estimés à la hausse.</li>
+      </ul>
+      <p class="note" id="pub-audience">Les chiffres d'audience seront communiqués après le lancement de la plateforme.</p>
+      <p class="cta-inline"><a class="btn btn--yellow" href="#contact/publicite">Demander le kit annonceur</a></p>
+    </section>
+
+    <!-- ================= FAQ ================= -->
+    <section class="view prose" id="view-faq" aria-labelledby="faq-heading" hidden>
+      <p class="kicker">Aide</p>
+      <h1 id="faq-heading">Questions fréquentes</h1>
+      <div class="faq" id="faq-list"></div>
+      <p class="note">Vous ne trouvez pas votre réponse ? <a href="#contact">Écrivez-nous</a>.</p>
+    </section>
+
+    <!-- ================= PAGES LÉGALES ================= -->
+    <section class="view prose legal" id="view-mentions" aria-labelledby="mentions-heading" hidden>
+      <p class="kicker">Informations légales</p>
+      <h1 id="mentions-heading">Mentions légales</h1>
+      <div id="mentions-body"></div>
+    </section>
+    <section class="view prose legal" id="view-confidentialite" aria-labelledby="conf-heading" hidden>
+      <p class="kicker">Informations légales</p>
+      <h1 id="conf-heading">Politique de confidentialité</h1>
+      <div id="conf-body"></div>
+    </section>
+    <section class="view prose legal" id="view-cookies" aria-labelledby="cookies-heading" hidden>
+      <p class="kicker">Informations légales</p>
+      <h1 id="cookies-heading">Cookies et stockage local</h1>
+      <div id="cookies-body"></div>
+    </section>
+    <section class="view prose legal" id="view-cgu" aria-labelledby="cgu-heading" hidden>
+      <p class="kicker">Informations légales</p>
+      <h1 id="cgu-heading">Conditions générales d'utilisation</h1>
+      <div id="cgu-body"></div>
+    </section>
+
+    <!-- ================= 404 ================= -->
+    <section class="view prose notfound" id="view-introuvable" aria-labelledby="nf-heading" hidden>
+      <p class="kicker">Erreur 404</p>
+      <h1 id="nf-heading">Cette page n'existe pas, ou plus.</h1>
+      <p class="lead">Le lien est peut-être incomplet, ou le contenu a été déplacé.</p>
+      <p class="cta-inline"><a class="btn" href="#accueil">Retour à l'accueil</a> <a class="btn btn--ghost" href="#medias">Parcourir les médias</a> <a class="btn btn--ghost" href="#contact">Signaler un lien cassé</a></p>
     </section>
 
     <!-- ================= RECHERCHE ================= -->
@@ -301,9 +445,50 @@
       <span>The knowledge. The ideas. The future.</span>
       <span>École AFRAM · Libreville, Gabon</span>
     </div>
+    <nav class="footer__links" aria-label="Informations">
+      <a href="#contact">Contact</a>
+      <a href="#publicite">Publicité</a>
+      <a href="#faq">FAQ</a>
+      <a href="#mentions">Mentions légales</a>
+      <a href="#confidentialite">Confidentialité</a>
+      <a href="#cookies">Cookies</a>
+      <a href="#cgu">Conditions d'utilisation</a>
+    </nav>
     <nav class="footer__social" id="footer-social" aria-label="Réseaux sociaux"></nav>
-    <span class="footer__keys">Lecteurs : <kbd>Espace</kbd> lecture · <kbd>↑</kbd><kbd>↓</kbd> épisode précédent / suivant · <kbd>M</kbd> muet · <kbd>F</kbd> plein écran</span>
+    <span class="footer__keys">Lecteurs : <kbd>Espace</kbd> lecture · <kbd>↑</kbd><kbd>↓</kbd> épisode précédent / suivant · <kbd>M</kbd> muet · <kbd>F</kbd> plein écran · <kbd>C</kbd> mode cinéma</span>
   </footer>
+
+  <!-- Mini-lecteur radio, présent sur toutes les pages -->
+  <div class="mini" id="mini" role="region" aria-label="Lecteur AFRAM RADIO">
+    <button class="mini__play" id="mini-play" type="button" aria-label="Écouter AFRAM RADIO">▶</button>
+    <a class="mini__info" id="mini-info" href="#radio">
+      <span class="mini__station"><span class="mini__live" id="mini-live" hidden>● DIRECT</span> <span id="mini-station">AFRAM RADIO</span></span>
+      <span class="mini__title" id="mini-title">Écouter la radio</span>
+    </a>
+    <label class="mini__vol"><span class="visually-hidden">Volume</span><input id="mini-volume" type="range" min="0" max="1" step="0.05" value="1"></label>
+  </div>
+
+  <button class="totop" id="totop" type="button" hidden>↑ Haut de page</button>
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <dialog class="prefs" id="prefs" aria-labelledby="prefs-title">
+    <form method="dialog" class="prefs__form" id="prefs-form">
+      <h2 id="prefs-title">Préférences</h2>
+      <fieldset>
+        <legend>Apparence</legend>
+        <label class="check"><input type="radio" name="theme" value="auto" checked> Selon l'appareil</label>
+        <label class="check"><input type="radio" name="theme" value="light"> Clair</label>
+        <label class="check"><input type="radio" name="theme" value="dark"> Sombre</label>
+      </fieldset>
+      <fieldset>
+        <legend>Lecture</legend>
+        <label class="check"><input type="checkbox" name="datasaver"> Économie de données : vidéo en basse qualité, rien ne se charge avant de lancer la lecture</label>
+        <label class="check"><input type="checkbox" name="motion"> Réduire les animations</label>
+      </fieldset>
+      <p class="note">Ces réglages restent sur cet appareil uniquement.</p>
+      <p class="form__actions"><button class="btn" value="ok">Fermer</button></p>
+    </form>
+  </dialog>
 
   <script src="catalogue.js"></script>
   <script src="programmes.js"></script>

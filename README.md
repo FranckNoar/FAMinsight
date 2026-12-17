@@ -17,7 +17,13 @@ La plateforme du centre de médias et de communication académique de l'École A
 | **Programmes**   | Les 22 émissions, filtrables par espace et par domaine, une fiche par émission, la grille du mois pilote. |
 | **Événements**   | Agenda à venir et passé, retransmissions en direct.                                                   |
 | **À propos**     | Vision, mission, positionnement, piliers éditoriaux, studio, circuit de publication, **formulaire de contact**. |
+| **Médias**       | Toutes les archives (vidéos, podcasts, interviews…), filtrables par type, émission, domaine, disponibilité. |
+| **Contact**      | Coordonnées et formulaire de contact (avec objet : question, partenariat, publicité, presse, données). |
+| **Publicité**    | Formats proposés aux annonceurs et demande de contact.                                                |
+| **Pages légales**| Mentions légales, confidentialité, cookies, conditions d'utilisation, FAQ.                            |
 | **Recherche**    | Dans les émissions, épisodes, articles, événements, projets, espaces et domaines.                      |
+
+Partout sur le site : **mini-lecteur radio persistant** en bas de l'écran (la radio continue pendant la navigation), fil d'Ariane, bouton « Haut de page », **Préférences** (thème clair/sombre/automatique, économie de données, animations réduites), page 404, installation sur téléphone (PWA).
 
 Le site est adapté aux téléphones et chaque page a sa propre adresse, que l'on peut partager (`#programmes/startup`, `#radio/s1-question`, `#programmes/domaine/droit`…).
 
@@ -41,7 +47,7 @@ Pour le mettre en ligne, copier le dossier sur n'importe quel hébergement de fi
 | `catalogue.js`    | Les **espaces**, **domaines**, **piliers**, **émissions**, et les listes **articles**, **événements**, **projets retenus**. |
 | `media/`          | Les vidéos, sons, sous-titres et images publiés.                                                 |
 
-Chaque liste de `catalogue.js` commence par un exemple en commentaire, à recopier.
+Chaque liste de `catalogue.js` commence par un exemple en commentaire, à recopier. On y trouve aussi `AFRAM_GRILLE` (grilles hebdomadaires TV et radio, qui alimentent « En ce moment » et « Programme suivant »), `AFRAM_EQUIPE`, `AFRAM_PARTENAIRES`, `AFRAM_PUB_FORMATS` et `AFRAM_FAQ`.
 
 ### Publier un épisode
 
@@ -82,13 +88,21 @@ L'espace de chaque émission du dossier est une proposition : le dossier ne le p
 ## Réglages (`programmes.js`, `AFRAM_CONFIG`)
 
 - **`pilotStart`** : premier lundi du mois pilote (`"2027-01-04"`). Les dates de diffusion s'affichent alors.
-- **`live.url`** : flux HLS `.m3u8` du direct (scénario B). Un bandeau « En direct » apparaît sur l'accueil, l'agenda et en tête d'AFRAM TV. Vide = pas de direct.
+- **`live.url`** : flux HLS `.m3u8` du direct (scénario B). Un bandeau « En direct » apparaît sur l'accueil, l'agenda et en tête d'AFRAM TV. Vide = pas de direct. **`live.backupUrl`** : flux de secours, essayé automatiquement si le principal coupe (reconnexion à 2, 4, 8… 30 s).
+- **`radio.url`** / **`radio.backupUrl`** : direct d'AFRAM RADIO (Icecast, AzuraCast…). **`radio.statusUrl`** : état public du flux (API « nowplaying » d'AzuraCast ou `status-json.xsl` d'Icecast) pour afficher le titre diffusé, l'animateur et l'historique.
+- **`site`** : adresse définitive, éditeur, contacts, directeur de publication, hébergeur, durée de conservation. Ces champs remplissent les pages légales ; un champ vide y apparaît « à compléter ». Une fois les textes relus par le service juridique, ajouter `textesValides: true` pour retirer la mention « Projet de texte ».
 - **`lab`** et **`contact`** : où envoyer les formulaires.
   - `endpoint` : une adresse **https** qui reçoit le formulaire en JSON (POST) : service de formulaires ou serveur de l'école. Le visiteur voit « Merci, votre message a bien été envoyé ».
   - `email` : à défaut, le formulaire ouvre la messagerie du visiteur avec le message prérempli, qu'il n'a plus qu'à envoyer.
   - Sans l'un ni l'autre, le formulaire est affiché mais **fermé**, avec un message.
 - **`questionsEmail`** : adresse qui reçoit les questions du public pour les invités. Un bouton « Poser une question » apparaît sur les épisodes.
 - **`social`** : adresses des pages Facebook, Instagram, YouTube, LinkedIn, TikTok, affichées en pied de page.
+
+## Mise en ligne
+
+- `_headers` (Netlify, Cloudflare Pages), `deploy/nginx.conf` et `deploy/apache.htaccess` : HTTPS obligatoire, en-têtes de sécurité (HSTS, CSP, etc.), compression, cache, page 404 et page de maintenance (`maintenance.html`).
+- `sw.js` : à chaque mise en ligne, changer `VERSION` pour renouveler le cache des visiteurs.
+- `CONFORMITE-FDES.md` : état du site au regard du cahier des charges FAMInsight (FDES) et architecture recommandée.
 
 ## Ce qui demandera un serveur
 
@@ -105,6 +119,7 @@ Le dossier prévoit aussi un **espace d'administration**, la **gestion des utili
 | ↑ / ↓  | épisode précédent / suivant     |
 | M      | couper le son                   |
 | F      | plein écran (AFRAM TV)          |
+| C      | mode cinéma (AFRAM TV)          |
 
 ## Fichiers
 
@@ -114,7 +129,11 @@ styles.css       la mise en forme (charte AFRAM MEDIA)
 app.js           lecteurs, pages, filtres, recherche, formulaires
 catalogue.js     espaces, domaines, émissions, articles, événements, projets
 programmes.js    réglages et épisodes
-assets/          le logo de l'école
+assets/          logo, icônes, image de partage
+manifest.webmanifest, sw.js   installation et hors-ligne (PWA)
+404.html, maintenance.html    pages d'erreur et de maintenance
+_headers, deploy/             configurations d'hébergement
+robots.txt
 media/           les fichiers publiés
 vendor/          hls.js, pour les flux .m3u8 (licence Apache-2.0)
 ```

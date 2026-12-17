@@ -11,7 +11,7 @@
 
   const HLS_SRC = "vendor/hls.min.js"; // hls.js, Apache-2.0 (vendor/hls.js.LICENSE)
   const DAY_OFFSET = { lundi: 0, mardi: 1, mercredi: 2, jeudi: 3, vendredi: 4, samedi: 5, dimanche: 6 };
-  const VIEWS = ["accueil", "tv", "radio", "talks", "insights", "lab", "programmes", "emission", "evenements", "apropos", "recherche"];
+  const VIEWS = ["accueil", "tv", "radio", "talks", "insights", "lab", "programmes", "emission", "medias", "evenements", "apropos", "contact", "publicite", "faq", "mentions", "confidentialite", "cookies", "cgu", "recherche", "introuvable"];
   const ALIASES = { projet: "apropos", "": "accueil" };
   const LIVE_ID = "direct";
   const EMAIL_RE = /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/;
@@ -115,14 +115,32 @@
       chapters: Array.isArray(e.chapters) ? e.chapters.filter((c) => c && Number.isFinite(c.at) && c.title) : [],
     }));
 
-  const liveUrl = safeUrl(config.live && config.live.url);
+  const liveCfg = config.live || {};
+  const liveUrl = safeUrl(liveCfg.url);
   const live = liveUrl
     ? {
         id: LIVE_ID,
         live: true,
-        title: text(config.live && config.live.title) || "AFRAM TV en direct",
-        description: text(config.live && config.live.description),
+        title: text(liveCfg.title) || "AFRAM TV en direct",
+        description: text(liveCfg.description),
         videoUrl: liveUrl,
+        backupUrl: safeUrl(liveCfg.backupUrl),
+        hasVideoSlot: true,
+      }
+    : null;
+
+  const radioCfg = config.radio || {};
+  const radioName = text(radioCfg.name) || "AFRAM RADIO";
+  const radioLiveUrl = safeUrl(radioCfg.url);
+  const radioLive = radioLiveUrl
+    ? {
+        id: LIVE_ID,
+        live: true,
+        title: `${radioName} en direct`,
+        description: "La radio de l'École AFRAM, en continu.",
+        audioUrl: radioLiveUrl,
+        backupUrl: safeUrl(radioCfg.backupUrl),
+        hasAudioSlot: true,
       }
     : null;
 
@@ -244,6 +262,7 @@
 
   function fill(container, nodes, empty) {
     container.textContent = "";
+    nodes = nodes.filter(Boolean);
     if (nodes.length) container.append(...nodes);
     else if (empty) container.append(emptyState(empty));
   }
@@ -279,13 +298,14 @@
 
   function renderList(listEl, items, view) {
     listEl.textContent = "";
-    if (view === "tv" && live) listEl.append(episodeItem(live, view));
+    const liveEp = view === "tv" ? live : radioLive;
+    if (liveEp) listEl.append(episodeItem(liveEp, view));
     let group = null;
     for (const ep of items) {
       const g = ep.week ? `Mois pilote · semaine ${ep.week}` : "Dernières émissions";
       if (g !== group) {
         group = g;
-        listEl.append(h("li", { class: "episodes__week", role: "presentation" }, g));
+        listEl.append(h("li", { class: "episodes__week" }, g));
       }
       listEl.append(episodeItem(ep, view));
     }
@@ -443,14 +463,20 @@
     }
   }
 
-  async function loadTv(ep, autoplay) {
+  async function loadTv(ep, autoplay, urlOverride) {
     const token = ++state.token;
     teardownTv();
+    if (!urlOverride) state.tvRetries = 0;
+    clearTimeout(state.tvRetryTimer);
+    renderQuality(null);
     tvStatus("");
     tv.liveFlag.hidden = !ep.live;
     tv.video.dataset.ready = "";
 
-    if (!ep.videoUrl) {
+    const url = urlOverride || ep.videoUrl;
+    tv.video.preload = prefs.datasaver ? "none" : "metadata";
+    updatePip();
+    if (!url) {
       tv.placeholder.hidden = false;
       tv.placeholderText.textContent = soonText(ep);
       tv.video.hidden = true;
@@ -468,7 +494,7 @@
       tv.video.append(h("track", { kind: "subtitles", srclang: "fr", label: "Français", src: ep.subtitlesUrl, default: true }));
     }
 
-    if (isHls(ep.videoUrl)) {
+    if (isHls(url)) {
       const nativeHls = !!tv.video.canPlayType("application/vnd.apple.mpegurl");
       let Hls = null;
       try {
@@ -478,7 +504,7 @@
       }
       if (token !== state.token) return;
       if (Hls && Hls.isSupported()) {
-        const hls = new Hls({ enableWorker: true, lowLatencyMode: !!ep.live });
+        const hls = new Hls({ enableWorker: true, lowLatencyMode: !!ep.live, capLevelToPlayerSize: true, startLevel: prefs.datasaver ? 0 : -1 });
         state.hls = hls;
         let recovered = false;
         hls.on(Hls.Events.ERROR, (_e, data) => {
@@ -488,27 +514,60 @@
             hls.recoverMediaError();
             return;
           }
-          tvStatus(ep.live ? "Le direct n'est pas disponible pour le moment." : "Cette vidéo ne peut pas être lue.");
           hls.destroy();
           if (state.hls === hls) state.hls = null;
+          if (ep.live) tvReconnect(ep);
+          else tvStatus("Cette vidéo ne peut pas être lue.");
         });
-        if (autoplay) hls.on(Hls.Events.MANIFEST_PARSED, () => token === state.token && play(tv.video, token));
-        hls.loadSource(ep.videoUrl);
+        hls.on(Hls.Events.MANIFEST_PARSED, () => {
+          if (token !== state.token) return;
+          if (prefs.datasaver) hls.autoLevelCapping = lowLevel(hls.levels);
+          renderQuality(hls);
+          if (autoplay) play(tv.video, token);
+        });
+        hls.loadSource(url);
         hls.attachMedia(tv.video);
         return;
       }
       if (!nativeHls) return tvStatus("Ce navigateur ne peut pas lire ce flux.");
     }
-    tv.video.src = ep.videoUrl;
+    tv.video.src = url;
     if (autoplay) play(tv.video, token);
   }
 
+  // Highest level at or below 480p, for the data saver.
+  function lowLevel(levels) {
+    let best = 0;
+    (levels || []).forEach((l, i) => {
+      if (l.height && l.height <= 480 && l.height >= ((levels[best] || {}).height || 0)) best = i;
+    });
+    return best;
+  }
+
+  // Live stream dropped: retry with a growing delay, alternating with the backup stream.
+  function tvReconnect(ep) {
+    const n = (state.tvRetries = (state.tvRetries || 0) + 1);
+    const delay = Math.min(30, 2 ** Math.min(n, 5));
+    const useBackup = ep.backupUrl && n % 2 === 1;
+    tvStatus(`Le direct est interrompu. Reconnexion dans ${delay} s…`, true);
+    clearTimeout(state.tvRetryTimer);
+    state.tvRetryTimer = setTimeout(() => {
+      if (state.tv !== ep || state.view !== "tv") return;
+      const keep = state.tvRetries;
+      loadTv(ep, true, useBackup ? ep.backupUrl : ep.videoUrl).then(() => (state.tvRetries = keep));
+    }, delay * 1000);
+  }
+
   tv.video.addEventListener("waiting", () => tvStatus("Chargement…", true));
-  tv.video.addEventListener("playing", () => tvStatus(""));
+  tv.video.addEventListener("playing", () => {
+    tvStatus("");
+    state.tvRetries = 0;
+  });
   tv.video.addEventListener("canplay", () => tvStatus(""));
   tv.video.addEventListener("error", () => {
     if (state.hls || !tv.video.getAttribute("src")) return;
-    tvStatus("Cette vidéo ne peut pas être lue.");
+    if (state.tv && state.tv.live) tvReconnect(state.tv);
+    else tvStatus("Cette vidéo ne peut pas être lue.");
   });
 
   // ---------- Web Radio player ----------
@@ -521,20 +580,25 @@
     list: $("radio-list"),
   };
 
-  function loadRadio(ep, autoplay) {
+  function loadRadio(ep, autoplay, urlOverride) {
     const a = radio.audio;
     a.pause();
+    if (!urlOverride) state.radioRetries = 0;
+    clearTimeout(state.radioRetryTimer);
+    a.preload = prefs.datasaver ? "none" : "metadata";
     radio.meta.textContent = "";
     const emission = emissions[ep.emission] || {};
     radio.meta.append(
-      h("span", { class: "radio-card__emission" }, emission.name || ""),
+      ...[
+      h("span", { class: "radio-card__emission" }, ep.live ? "● En direct" : emission.name || ""),
       h("span", { class: "radio-card__title" }, ep.title),
-      ep.guest ? h("span", { class: "radio-card__guest" }, `Avec ${ep.guest.charAt(0).toLowerCase()}${ep.guest.slice(1)}`) : null
+      ep.guest ? h("span", { class: "radio-card__guest" }, `Avec ${ep.guest.charAt(0).toLowerCase()}${ep.guest.slice(1)}`) : null,
+      ].filter(Boolean)
     );
     if (ep.audioUrl) {
       a.hidden = false;
       radio.soon.hidden = true;
-      a.src = ep.audioUrl;
+      a.src = urlOverride || ep.audioUrl;
       if (autoplay) {
         const p = a.play();
         if (p && p.catch) p.catch(() => {});
@@ -556,6 +620,31 @@
     if (p && p.catch) p.catch(() => {});
   }
 
+  function radioReconnect() {
+    const ep = state.radio;
+    if (!ep || !ep.live) return;
+    const n = (state.radioRetries = (state.radioRetries || 0) + 1);
+    const delay = Math.min(30, 2 ** Math.min(n, 5));
+    const useBackup = ep.backupUrl && n % 2 === 1;
+    setMini({ status: `Reconnexion dans ${delay} s…` });
+    clearTimeout(state.radioRetryTimer);
+    state.radioRetryTimer = setTimeout(() => {
+      if (state.radio !== ep) return;
+      const keep = state.radioRetries;
+      loadRadio(ep, true, useBackup ? ep.backupUrl : ep.audioUrl);
+      state.radioRetries = keep;
+    }, delay * 1000);
+  }
+  radio.audio.addEventListener("error", () => radio.audio.getAttribute("src") && radioReconnect());
+  radio.audio.addEventListener("ended", () => state.radio && state.radio.live && radioReconnect());
+  radio.audio.addEventListener("playing", () => {
+    state.radioRetries = 0;
+    setMini({});
+  });
+  // Only one sound at a time: the radio pauses the TV and the other way round.
+  radio.audio.addEventListener("play", () => tv.video.pause());
+  tv.video.addEventListener("play", () => radio.audio.pause());
+
   radio.audio.addEventListener("play", () => radio.card.classList.add("is-playing"));
   for (const evt of ["pause", "ended", "emptied"]) {
     radio.audio.addEventListener(evt, () => radio.card.classList.remove("is-playing"));
@@ -564,12 +653,12 @@
   // ---------- Selection ----------
   function defaultEpisode(view) {
     if (view === "tv") return live || tvEpisodes.find((e) => e.videoUrl) || tvEpisodes[0];
-    return radioEpisodes.find((e) => e.audioUrl) || radioEpisodes[0];
+    return radioLive || radioEpisodes.find((e) => e.audioUrl) || radioEpisodes[0];
   }
 
   function select(view, id, autoplay) {
     const pool = view === "tv" ? tvEpisodes : radioEpisodes;
-    let ep = id === LIVE_ID && view === "tv" ? live : pool.find((e) => e.id === id);
+    let ep = id === LIVE_ID ? (view === "tv" ? live : radioLive) : pool.find((e) => e.id === id);
     if (!ep) ep = defaultEpisode(view);
     if (!ep) return;
     if (state[view] === ep && !autoplay) return;
@@ -582,7 +671,10 @@
       renderDetails(radio.details, ep, "radio");
       markCurrent(radio.list, ep.id);
       loadRadio(ep, autoplay);
+      setMini({});
+      startNowPlaying();
     }
+    renderNext();
   }
 
   // ---------- Accueil ----------
@@ -868,10 +960,27 @@
       status.className = "form__status";
       if (!form.reportValidity()) return;
 
+      // Robots fill the hidden field: pretend it worked and send nothing.
+      const trap = form.elements.site_web;
+      if (trap && trap.value) {
+        form.reset();
+        status.classList.add("is-ok");
+        status.textContent = "Merci, votre message a bien été envoyé.";
+        return;
+      }
+      // One message every 30 seconds from this page.
+      const now = Date.now();
+      if (now - ((state.lastSent || {})[form.id] || 0) < 30000) {
+        status.classList.add("is-error");
+        status.textContent = "Merci de patienter quelques secondes avant un nouvel envoi.";
+        return;
+      }
+
       const fields = [];
       for (const el of form.elements) {
-        if (!el.name || el.type === "submit") continue;
-        const value = el.type === "checkbox" ? (el.checked ? "oui" : "non") : el.value.trim();
+        if (!el.name || el.type === "submit" || el.name === "site_web") continue;
+        const value =
+          el.type === "checkbox" ? (el.checked ? "oui" : "non") : el.tagName === "SELECT" ? (el.value ? el.options[el.selectedIndex].text : "") : el.value.trim();
         fields.push({ name: el.name, label: fieldLabel(el), value });
       }
 
@@ -887,6 +996,7 @@
             body: JSON.stringify(payload),
           });
           if (!res.ok) throw new Error(String(res.status));
+          state.lastSent = { ...(state.lastSent || {}), [form.id]: Date.now() };
           form.reset();
           status.classList.add("is-ok");
           status.textContent = "Merci, votre message a bien été envoyé. L'équipe d'AFRAM MEDIA vous répondra.";
@@ -906,6 +1016,7 @@
         .map((f) => `${f.label} : ${f.value}`)
         .join("\n\n");
       const name = (fields.find((f) => f.name === "nom") || {}).value || "";
+      state.lastSent = { ...(state.lastSent || {}), [form.id]: Date.now() };
       location.href = `mailto:${email}?subject=${encodeURIComponent(`${subject}${name ? ` — ${name}` : ""}`)}&body=${encodeURIComponent(body)}`;
       status.classList.add("is-ok");
       status.textContent = "Votre messagerie s'ouvre avec le message prérempli : il ne reste qu'à l'envoyer.";
@@ -1014,14 +1125,23 @@
     programmes: "Programmes",
     evenements: "Événements",
     apropos: "À propos",
+    medias: "Médias",
+    contact: "Contact",
+    publicite: "Publicité",
+    faq: "Questions fréquentes",
+    mentions: "Mentions légales",
+    confidentialite: "Politique de confidentialité",
+    cookies: "Cookies",
+    cgu: "Conditions d'utilisation",
     recherche: "Recherche",
+    introuvable: "Page introuvable",
   };
 
   function parseHash() {
     const raw = location.hash.replace(/^#/, "");
     const parts = raw.split("/");
     let view = ALIASES[parts[0]] !== undefined ? ALIASES[parts[0]] : parts[0];
-    if (!VIEWS.includes(view) || view === "emission") view = "accueil";
+    if (!VIEWS.includes(view) || view === "emission") view = "introuvable";
     return { view, rest: parts.slice(1) };
   }
 
@@ -1031,10 +1151,13 @@
     let title = TITLES[view];
     let prog = null;
 
-    if (view === "programmes" && rest[0] && rest[0] !== "espace" && rest[0] !== "domaine") {
+    if (view === "programmes" && rest[0] && !["espace", "domaine", "grilles", "pilote"].includes(rest[0])) {
       if (emissions[rest[0]]) {
         view = "emission";
         title = emissions[rest[0]].name;
+      } else {
+        view = "introuvable";
+        title = TITLES.introuvable;
       }
       tab = "programmes";
     }
@@ -1049,7 +1172,6 @@
     const changed = view !== state.view;
     if (changed) {
       if (state.view === "tv") tv.video.pause();
-      if (state.view === "radio") radio.audio.pause();
     }
     state.view = view;
     for (const v of VIEWS) $(`view-${v}`).hidden = v !== view;
@@ -1068,6 +1190,8 @@
       if (ep) title = `${ep.title} — ${title}`;
     }
     if (view === "programmes") renderProgrammes(prog);
+    if (view === "contact" && rest[0]) presetContact(rest[0]);
+    renderBreadcrumb(view, rest);
     if (view === "emission") renderEmission(rest[0]);
     if (view === "recherche") {
       let q = "";
@@ -1082,7 +1206,16 @@
     document.title = title ? `${title} — AFRAM MEDIA` : "AFRAM MEDIA — École AFRAM";
 
     if (view === "lab" && rest[0] === "soumettre") $("soumettre").scrollIntoView();
+    else if (view === "programmes" && (rest[0] === "grilles" || rest[0] === "pilote")) $(rest[0]).scrollIntoView();
     else if (changed) window.scrollTo(0, 0);
+    if (changed && view !== "accueil") {
+      // Move keyboard and screen-reader focus to the new page's heading.
+      const heading = $(`view-${view}`).querySelector("h1");
+      if (heading) {
+        heading.setAttribute("tabindex", "-1");
+        heading.focus({ preventScroll: true });
+      }
+    }
   }
 
   // Clicking an episode is a user gesture: start playback once the route runs.
@@ -1130,6 +1263,10 @@
         if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
         else if ($("tv-screen").requestFullscreen) $("tv-screen").requestFullscreen().catch(() => {});
         break;
+      case "c":
+      case "C":
+        if (state.view === "tv") toggleCinema();
+        break;
       case "ArrowUp":
       case "ArrowDown": {
         if (t && (t.tagName === "VIDEO" || t.tagName === "AUDIO")) return;
@@ -1148,6 +1285,604 @@
     }
   });
 
+  // ---------- Préférences (thème, économie de données, animations) ----------
+  const PREFS_KEY = "afram-prefs";
+  const prefs = { theme: "auto", datasaver: false, motion: false, volume: 1 };
+  try {
+    Object.assign(prefs, JSON.parse(localStorage.getItem(PREFS_KEY) || "{}"));
+  } catch (_) {
+    /* storage unavailable: defaults */
+  }
+  if (!["auto", "light", "dark"].includes(prefs.theme)) prefs.theme = "auto";
+  prefs.volume = Math.min(1, Math.max(0, Number(prefs.volume)));
+  if (!Number.isFinite(prefs.volume)) prefs.volume = 1;
+
+  function savePrefs() {
+    try {
+      localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+    } catch (_) {
+      /* ignore */
+    }
+  }
+
+  function applyPrefs() {
+    const root = document.documentElement;
+    if (prefs.theme === "auto") root.removeAttribute("data-theme");
+    else root.setAttribute("data-theme", prefs.theme);
+    root.classList.toggle("reduce-motion", !!prefs.motion);
+    radio.audio.volume = prefs.volume;
+    $("mini-volume").value = String(prefs.volume);
+  }
+
+  function setupPrefs() {
+    const dialog = $("prefs");
+    const form = $("prefs-form");
+    $("prefs-open").addEventListener("click", () => {
+      form.elements.theme.value = prefs.theme;
+      form.elements.datasaver.checked = !!prefs.datasaver;
+      form.elements.motion.checked = !!prefs.motion;
+      if (dialog.showModal) dialog.showModal();
+      else dialog.setAttribute("open", "");
+    });
+    form.addEventListener("change", () => {
+      prefs.theme = form.elements.theme.value;
+      prefs.datasaver = form.elements.datasaver.checked;
+      prefs.motion = form.elements.motion.checked;
+      savePrefs();
+      applyPrefs();
+    });
+    dialog.addEventListener("click", (e) => {
+      if (e.target === dialog) dialog.close();
+    });
+  }
+
+  // ---------- Petits messages ----------
+  let toastTimer = 0;
+  function toast(message) {
+    const el = $("toast");
+    el.textContent = message;
+    el.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => (el.hidden = true), 3500);
+  }
+
+  async function share(title, hash) {
+    const url = location.href.split("#")[0] + hash;
+    if (navigator.share) {
+      try {
+        await navigator.share({ title, url });
+        return;
+      } catch (e) {
+        if (e && e.name === "AbortError") return;
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      toast("Lien copié : vous pouvez le coller dans WhatsApp, un e-mail ou un message.");
+    } catch (_) {
+      toast(`Lien à partager : ${url}`);
+    }
+  }
+
+  // ---------- Grille hebdomadaire et programme suivant ----------
+  const DAYS = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"];
+  const TIME_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
+  const toMin = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3));
+
+  const grille = (window.AFRAM_GRILLE || [])
+    .filter((g) => g && (g.canal === "tv" || g.canal === "radio") && DAYS.includes(g.jour) && TIME_RE.test(g.debut || "") && emissions[g.emission])
+    .map((g) => ({ ...g, start: DAYS.indexOf(g.jour) * 1440 + toMin(g.debut), fin: TIME_RE.test(g.fin || "") ? g.fin : "" }))
+    .sort((a, b) => a.start - b.start);
+
+  function weekMinute(d) {
+    return ((d.getDay() + 6) % 7) * 1440 + d.getHours() * 60 + d.getMinutes();
+  }
+
+  // The programme on air now and the next one, for a channel.
+  function onAir(canal, d = new Date()) {
+    const slots = grille.filter((g) => g.canal === canal);
+    if (!slots.length) return {};
+    const now = weekMinute(d);
+    let current = null;
+    for (const g of slots) {
+      const end = g.fin ? g.start - toMin(g.debut) + toMin(g.fin) : g.start + 60;
+      if (g.start <= now && now < end) current = g;
+    }
+    const next = slots.find((g) => g.start > now) || slots[0];
+    return { current, next };
+  }
+
+  const slotText = (g) => `${emissions[g.emission].name}, ${g.jour} à ${g.debut.replace(":", " h ")}`;
+
+  function renderNext() {
+    const t = onAir("tv").next;
+    $("tv-next").hidden = !t;
+    if (t) $("tv-next").textContent = `À suivre : ${slotText(t)}`;
+    const r = onAir("radio").next;
+    $("radio-next").hidden = !r;
+    if (r) $("radio-next").textContent = `À suivre : ${slotText(r)}`;
+  }
+
+  function renderWeek(canal) {
+    for (const b of document.querySelectorAll(".gridtabs [role=tab]")) {
+      const on = b.dataset.canal === canal;
+      b.classList.toggle("is-on", on);
+      b.setAttribute("aria-selected", on ? "true" : "false");
+    }
+    const out = $("grille-semaine");
+    out.setAttribute("aria-labelledby", `gt-${canal}`);
+    out.textContent = "";
+    const slots = grille.filter((g) => g.canal === canal);
+    if (!slots.length) {
+      out.append(emptyState(`La grille hebdomadaire d'${canal === "tv" ? "AFRAM TV" : "AFRAM RADIO"} sera publiée au lancement des programmes réguliers.`));
+      return;
+    }
+    const { current } = onAir(canal);
+    for (const day of DAYS) {
+      const items = slots.filter((g) => g.jour === day);
+      if (!items.length) continue;
+      out.append(
+        h(
+          "div",
+          { class: "week__day" },
+          h("h3", {}, day),
+          h(
+            "ul",
+            {},
+            items.map((g) =>
+              h(
+                "li",
+                { class: "week__slot" + (g === current ? " is-now" : "") },
+                h("span", { class: "week__time" }, g.debut + (g.fin ? `–${g.fin}` : "")),
+                h("a", { href: `#programmes/${g.emission}` }, emissions[g.emission].name),
+                g.animateur ? h("span", { class: "week__host" }, `avec ${text(g.animateur)}`) : null,
+                g.rediffusion ? h("span", { class: "badge badge--soon" }, "Rediffusion") : null,
+                g === current ? h("span", { class: "badge badge--live" }, "En ce moment") : null
+              )
+            )
+          )
+        )
+      );
+    }
+  }
+
+  // ---------- TV : qualité, image dans l'image, mode cinéma, partage ----------
+  function renderQuality(hls) {
+    const wrap = $("tv-quality-wrap");
+    const sel = $("tv-quality");
+    sel.textContent = "";
+    const levels = hls && hls.levels ? hls.levels : [];
+    wrap.hidden = levels.length < 2;
+    if (wrap.hidden) return;
+    sel.append(h("option", { value: "-1" }, "Automatique"));
+    levels.forEach((l, i) => sel.append(h("option", { value: String(i) }, l.height ? `${l.height}p` : `Niveau ${i + 1}`)));
+    sel.value = "-1";
+  }
+  $("tv-quality").addEventListener("change", (e) => {
+    if (state.hls) state.hls.currentLevel = Number(e.target.value);
+  });
+
+  function updatePip() {
+    $("tv-pip").hidden = !(document.pictureInPictureEnabled && !tv.video.disablePictureInPicture);
+  }
+  $("tv-pip").addEventListener("click", async () => {
+    try {
+      if (document.pictureInPictureElement) await document.exitPictureInPicture();
+      else if (tv.video.getAttribute("src") || state.hls) await tv.video.requestPictureInPicture();
+      else toast("Lancez d'abord une vidéo.");
+    } catch (_) {
+      toast("L'image dans l'image n'est pas disponible ici.");
+    }
+  });
+
+  function toggleCinema() {
+    const layout = $("view-tv").querySelector(".layout");
+    const on = layout.classList.toggle("is-cinema");
+    $("tv-cinema").setAttribute("aria-pressed", on ? "true" : "false");
+  }
+  $("tv-cinema").addEventListener("click", toggleCinema);
+  $("tv-share").addEventListener("click", () => state.tv && share(state.tv.title, `#tv/${state.tv.id}`));
+  $("radio-share").addEventListener("click", () => state.radio && share(state.radio.title, `#radio/${state.radio.id}`));
+
+  // ---------- Mini-lecteur radio persistant ----------
+  const mini = { play: $("mini-play"), title: $("mini-title"), station: $("mini-station"), live: $("mini-live") };
+
+  function setMini(extra) {
+    const ep = state.radio;
+    const a = radio.audio;
+    const playing = !a.paused && !!a.getAttribute("src");
+    mini.play.textContent = playing ? "❚❚" : "▶";
+    mini.play.setAttribute("aria-label", playing ? "Mettre la radio en pause" : "Écouter AFRAM RADIO");
+    mini.live.hidden = !(ep && ep.live);
+    mini.station.textContent = radioName;
+    let title = "Écouter la radio";
+    if (ep && ep.live) title = state.nowTitle || ep.title;
+    else if (ep && ep.audioUrl) title = ep.title;
+    else if (!radioLive && !radioEpisodes.some((e) => e.audioUrl)) title = "Bientôt à l'antenne";
+    mini.title.textContent = (extra && extra.status) || title;
+  }
+
+  mini.play.addEventListener("click", () => {
+    const a = radio.audio;
+    if (a.getAttribute("src")) {
+      if (a.paused) a.play().catch(() => toast("La lecture n'a pas pu démarrer."));
+      else a.pause();
+      return;
+    }
+    const ep = radioLive || radioEpisodes.find((e) => e.audioUrl);
+    if (!ep) {
+      location.hash = "#radio";
+      return;
+    }
+    state.radio = null;
+    select("radio", ep.id, true);
+  });
+  $("mini-volume").addEventListener("input", (e) => {
+    prefs.volume = Number(e.target.value);
+    radio.audio.volume = prefs.volume;
+    savePrefs();
+  });
+  for (const evt of ["play", "pause", "emptied", "ended"]) radio.audio.addEventListener(evt, () => setMini({}));
+  radio.audio.addEventListener("waiting", () => state.radio && setMini({ status: "Chargement…" }));
+
+  // ---------- Titre diffusé (AzuraCast ou Icecast) ----------
+  const statusUrl = safeUrl(radioCfg.statusUrl, true);
+
+  function parseStatus(data) {
+    if (data && data.now_playing) {
+      const song = (x) => (x && x.song ? [text(x.song.artist), text(x.song.title)].filter(Boolean).join(" — ") : "");
+      return {
+        title: song(data.now_playing),
+        show: data.live && data.live.is_live ? text(data.live.streamer_name) : text(data.now_playing.playlist),
+        next: song(data.playing_next),
+        history: (Array.isArray(data.song_history) ? data.song_history : []).slice(0, 5).map(song).filter(Boolean),
+        listeners: data.listeners && Number.isFinite(data.listeners.current) ? data.listeners.current : null,
+      };
+    }
+    const src = data && data.icestats && data.icestats.source;
+    const one = Array.isArray(src) ? src[0] : src;
+    if (one) return { title: text(one.title) || text(one.server_name), show: text(one.server_description), next: "", history: [], listeners: null };
+    return null;
+  }
+
+  function renderNow(info) {
+    const box = $("radio-now");
+    const grid = $("radio-now-grid");
+    const air = onAir("radio");
+    const rows = [
+      ["Émission", air.current ? emissions[air.current.emission].name : ""],
+      ["Animation", (air.current && text(air.current.animateur)) || (info && info.show) || ""],
+      ["Titre diffusé", info ? info.title : ""],
+      ["À suivre", (info && info.next) || (air.next ? slotText(air.next) : "")],
+    ].filter((r) => r[1]);
+    grid.textContent = "";
+    for (const [k, v] of rows) grid.append(h("dt", {}, k), h("dd", {}, v));
+    const hist = $("radio-history");
+    fill(hist, ((info && info.history) || []).map((t) => h("li", {}, t)));
+    hist.previousElementSibling.hidden = !hist.childNodes.length;
+    box.hidden = !(state.radio && state.radio.live && rows.length);
+  }
+
+  async function pollNow() {
+    if (!(state.radio && state.radio.live)) return;
+    let info = null;
+    if (statusUrl) {
+      try {
+        const res = await fetch(statusUrl, { cache: "no-store" });
+        if (res.ok) info = parseStatus(await res.json());
+      } catch (_) {
+        info = null;
+      }
+    }
+    state.nowTitle = info && info.title ? info.title : "";
+    renderNow(info);
+    setMini({});
+  }
+
+  function startNowPlaying() {
+    clearInterval(state.nowTimer);
+    state.nowTitle = "";
+    renderNow(null);
+    if (state.radio && state.radio.live) {
+      pollNow();
+      state.nowTimer = setInterval(pollNow, 20000);
+    }
+  }
+
+  // ---------- Médias : toutes les vidéos et tous les podcasts ----------
+  function setupMedias() {
+    const emSel = $("mf-emission");
+    for (const key of Object.keys(emissions).filter((k) => episodesOf(k).length)) emSel.append(h("option", { value: key }, emissions[key].name));
+    const domSel = $("mf-domaine");
+    for (const [k, d] of Object.entries(domaines)) domSel.append(h("option", { value: k }, d.name));
+    $("medias-form").addEventListener("submit", (e) => e.preventDefault());
+    $("medias-form").addEventListener("input", renderMedias);
+    $("medias-form").addEventListener("change", renderMedias);
+  }
+
+  function renderMedias() {
+    const words = norm($("mf-q").value).split(/\s+/).filter(Boolean);
+    const type = $("mf-type").value;
+    const em = $("mf-emission").value;
+    const dom = $("mf-domaine").value;
+    const dispo = $("mf-dispo").checked;
+    const items = sortEpisodes(
+      episodes.filter((ep) => {
+        if (type === "video" && !ep.hasVideoSlot) return false;
+        if (type === "audio" && !ep.hasAudioSlot) return false;
+        if (em && ep.emission !== em) return false;
+        if (dom && ep.domaine !== dom) return false;
+        if (dispo && !isPublished(ep)) return false;
+        if (!words.length) return true;
+        const hay = norm([ep.title, ep.description, ep.guest, ep.question, ep.theme, (emissions[ep.emission] || {}).name, whenText(ep)].join(" "));
+        return words.every((w) => hay.includes(w));
+      })
+    );
+    $("medias-count").textContent = `${plural(items.length, "épisode", "épisodes")} sur ${episodes.length}.`;
+    fill($("medias-list"), items.map(episodeTile), "Aucun épisode ne correspond à cette recherche.");
+  }
+
+  // ---------- Contact, publicité, FAQ ----------
+  const site = config.site || {};
+  const siteEmail = typeof site.email === "string" && EMAIL_RE.test(site.email) ? site.email : "";
+  const sitePhone = typeof site.telephone === "string" && /^[+\d][\d\s.-]{5,}$/.test(site.telephone) ? site.telephone.trim() : "";
+
+  // Shown as text too: mailto: and tel: links do not open everywhere.
+  function coordRows() {
+    return [
+      ["Adresse", text(site.adresse)],
+      ["E-mail", siteEmail ? h("a", { href: `mailto:${siteEmail}` }, siteEmail) : ""],
+      ["Téléphone", sitePhone ? h("a", { href: `tel:${sitePhone.replace(/[\s.-]/g, "")}` }, sitePhone) : ""],
+    ].filter((r) => r[1]);
+  }
+
+  function renderContact() {
+    const dl = $("contact-coords");
+    dl.textContent = "";
+    for (const [k, v] of coordRows()) dl.append(h("dt", {}, k), h("dd", {}, v));
+    dl.hidden = !dl.childNodes.length;
+  }
+
+  function presetContact(objet) {
+    const sel = $("cf-objet");
+    if (Array.from(sel.options).some((o) => o.value === objet)) sel.value = objet;
+  }
+
+  function renderPub() {
+    fill(
+      $("pub-formats"),
+      (window.AFRAM_PUB_FORMATS || []).filter((f) => f && f.name).map((f) => h("div", { class: "card" }, h("h3", {}, text(f.name)), h("p", {}, text(f.text))))
+    );
+  }
+
+  function renderFaq() {
+    fill(
+      $("faq-list"),
+      (window.AFRAM_FAQ || []).filter((f) => f && f.q && f.a).map((f) => h("details", { class: "faq__item" }, h("summary", {}, text(f.q)), h("p", {}, text(f.a))))
+    );
+  }
+
+  // ---------- Équipe et partenaires ----------
+  function renderPeople() {
+    const equipe = (window.AFRAM_EQUIPE || []).filter((p) => p && text(p.nom));
+    fill(
+      $("apropos-equipe"),
+      equipe.map((p) => {
+        const photo = safeUrl(p.photo);
+        return h("div", { class: "card person" }, photo ? h("img", { src: photo, alt: "", loading: "lazy", width: "72", height: "72" }) : null, h("h3", {}, p.nom), h("p", {}, text(p.role)));
+      }),
+      "La présentation de l'équipe sera publiée prochainement."
+    );
+    const partners = (window.AFRAM_PARTENAIRES || []).filter((p) => p && text(p.nom));
+    fill(
+      $("apropos-partenaires"),
+      partners.map((p) => {
+        const url = safeUrl(p.url, true);
+        const logo = safeUrl(p.logo);
+        const inner = [logo ? h("img", { src: logo, alt: "", loading: "lazy", height: "48" }) : null, h("h3", {}, p.nom), h("p", {}, text(p.type))];
+        return url ? h("a", { class: "card card--link", href: url, target: "_blank", rel: "noopener" }, inner) : h("div", { class: "card" }, inner);
+      }),
+      "Les partenaires de la plateforme seront présentés ici."
+    );
+  }
+
+  // ---------- Pages légales ----------
+  const missing = () => h("span", { class: "missing" }, "à compléter");
+  const val = (v) => (text(v) ? text(v) : missing());
+
+  function draftNote() {
+    return site.textesValides === true ? null : h("p", { class: "draft" }, "Projet de texte : à faire relire et valider par le service juridique de l'École AFRAM avant la mise en ligne.");
+  }
+
+  function section(title, ...nodes) {
+    return [h("h2", {}, title), ...nodes];
+  }
+
+  function renderLegal() {
+    const editeur = val(site.editeur);
+    const endpointHost = (() => {
+      const u = safeUrl((config.lab || {}).endpoint, true) || safeUrl((config.contact || {}).endpoint, true);
+      try {
+        return u ? new URL(u).host : "";
+      } catch (_) {
+        return "";
+      }
+    })();
+    const months = Number.isFinite(Number(site.conservationMois)) && Number(site.conservationMois) > 0 ? Number(site.conservationMois) : null;
+    const contactLink = h("a", { href: "#contact/donnees" }, "formulaire de contact (objet « Mes données personnelles »)");
+
+    fill($("mentions-body"), [
+      draftNote(),
+      ...section(
+        "Éditeur",
+        h(
+          "dl",
+          { class: "coords" },
+          h("dt", {}, "Éditeur"),
+          h("dd", {}, editeur),
+          h("dt", {}, "Adresse"),
+          h("dd", {}, val(site.adresse)),
+          h("dt", {}, "Téléphone"),
+          h("dd", {}, sitePhone || missing()),
+          h("dt", {}, "E-mail"),
+          h("dd", {}, siteEmail || missing()),
+          h("dt", {}, "Directeur de la publication"),
+          h("dd", {}, val(site.directeurPublication))
+        )
+      ),
+      ...section("Hébergement", h("p", {}, val(site.hebergeur))),
+      ...section(
+        "Propriété intellectuelle",
+        h("p", {}, "Les émissions, textes, images, logos et marques AFRAM MEDIA, AFRAM TV et AFRAM RADIO appartiennent à l'École AFRAM ou à leurs auteurs. Toute reproduction ou diffusion sans autorisation écrite est interdite, sauf le partage des liens vers les pages du site."),
+        h("p", {}, "Les invités et les participants aux émissions ont donné leur accord pour les usages prévus.")
+      ),
+      ...section("Crédits", h("p", {}, "Projet AFRAM MEDIA proposé par Ultimate Factory. Lecture des flux vidéo : hls.js, sous licence Apache 2.0.")),
+    ]);
+
+    fill($("conf-body"), [
+      draftNote(),
+      h("p", { class: "lead" }, "AFRAM MEDIA collecte le moins de données possible : seulement ce que vous choisissez d'envoyer dans un formulaire."),
+      ...section("Responsable du traitement", h("p", {}, editeur, ", ", val(site.adresse), ".")),
+      ...section(
+        "Données collectées et finalités",
+        h(
+          "ul",
+          { class: "bullets" },
+          h("li", {}, h("strong", {}, "Soumission d'un projet au Student Lab : "), "nom, formation, domaine, description du projet, besoins, e-mail et téléphone. Finalité : étudier le projet et vous recontacter."),
+          h("li", {}, h("strong", {}, "Formulaire de contact : "), "nom, e-mail, objet et message. Finalité : vous répondre."),
+          h("li", {}, h("strong", {}, "Préférences d'affichage : "), "thème, économie de données, animations et volume, enregistrés sur votre appareil uniquement. Elles ne nous sont jamais transmises.")
+        ),
+        h("p", {}, "Le site ne dépose pas de cookies, ne mesure pas l'audience et n'affiche pas de publicité ciblée. Si cela change, cette page sera mise à jour avant.")
+      ),
+      ...section(
+        "Destinataires",
+        h(
+          "p",
+          {},
+          "L'équipe d'AFRAM MEDIA et, pour les projets, le comité de sélection du Student Lab. ",
+          endpointHost ? `Les formulaires sont transmis par le service ${endpointHost}, qui agit pour le compte de l'École AFRAM.` : "Si vous écrivez par e-mail, le message transite par votre messagerie et celle de l'école."
+        )
+      ),
+      ...section("Durée de conservation", h("p", {}, months ? `Les messages et projets reçus sont conservés ${months} mois après le dernier échange, puis supprimés.` : missing())),
+      ...section(
+        "Vos droits",
+        h("p", {}, "Vous pouvez demander l'accès à vos données, leur rectification ou leur suppression, et vous opposer à leur utilisation, en écrivant depuis le ", contactLink, siteEmail ? ` ou à ${siteEmail}` : "", ". Nous répondons dans un délai d'un mois."),
+        h("p", {}, "Le cadre applicable est la loi gabonaise relative à la protection des données à caractère personnel, sous le contrôle de la Commission nationale pour la protection des données à caractère personnel (CNPDCP), ainsi que le RGPD européen lorsqu'il s'applique.")
+      ),
+      ...section("Sécurité et incidents", h("p", {}, "Le site est servi en HTTPS. En cas de violation de données, les personnes concernées et l'autorité compétente sont informées dans les délais prévus par la loi.")),
+    ]);
+
+    fill($("cookies-body"), [
+      h("p", { class: "lead" }, "Le site AFRAM MEDIA ne dépose aucun cookie. Aucun bandeau de consentement n'est donc nécessaire."),
+      ...section(
+        "Ce qui est enregistré sur votre appareil",
+        h("p", {}, "Vos préférences (thème, économie de données, animations, volume de la radio) sont gardées dans le stockage local de votre navigateur, sous le nom « afram-prefs ». Elles ne quittent pas votre appareil."),
+        h("p", {}, "Si vous installez AFRAM MEDIA comme application, les fichiers du site sont gardés en cache pour s'ouvrir plus vite et fonctionner sans réseau.")
+      ),
+      h("p", {}, h("button", { class: "btn btn--ghost", type: "button", onclick: clearLocalData }, "Effacer mes préférences sur cet appareil")),
+    ]);
+
+    fill($("cgu-body"), [
+      draftNote(),
+      ...section("Objet", h("p", {}, "Ces conditions encadrent l'utilisation du site AFRAM MEDIA, édité par ", editeur, ". En utilisant le site, vous les acceptez.")),
+      ...section("Accès", h("p", {}, "Le site et ses contenus sont accessibles gratuitement. L'École AFRAM peut interrompre le service pour maintenance ou en cas d'incident, sans que sa disponibilité permanente soit garantie.")),
+      ...section("Contenus", h("p", {}, "Les contenus sont proposés pour un usage personnel et pédagogique. Le partage des liens est encouragé ; la copie ou la rediffusion des émissions nécessite une autorisation écrite.")),
+      ...section(
+        "Vos envois",
+        h("p", {}, "En soumettant un projet ou un message, vous garantissez que vous en êtes l'auteur et que son contenu est licite. L'École AFRAM peut refuser un envoi sans avoir à se justifier. Soumettre un projet ne garantit ni sa sélection ni un accompagnement financier.")
+      ),
+      ...section("Liens externes", h("p", {}, "Les liens vers d'autres sites sont fournis pour information ; leur contenu n'engage pas l'École AFRAM.")),
+      ...section("Données personnelles", h("p", {}, "Voir la ", h("a", { href: "#confidentialite" }, "politique de confidentialité"), ".")),
+      ...section("Droit applicable", h("p", {}, "Ces conditions sont soumises au droit gabonais.")),
+    ]);
+  }
+
+  function clearLocalData() {
+    try {
+      localStorage.removeItem(PREFS_KEY);
+    } catch (_) {
+      /* ignore */
+    }
+    Object.assign(prefs, { theme: "auto", datasaver: false, motion: false, volume: 1 });
+    applyPrefs();
+    toast("Vos préférences ont été effacées de cet appareil.");
+  }
+
+  // ---------- Fil d'Ariane ----------
+  const CRUMB_PARENT = { emission: ["programmes", "Programmes"] };
+  function renderBreadcrumb(view, rest) {
+    const nav = $("breadcrumb");
+    nav.textContent = "";
+    nav.hidden = view === "accueil";
+    if (nav.hidden) return;
+    const trail = [["#accueil", "Accueil"]];
+    if (CRUMB_PARENT[view]) trail.push([`#${CRUMB_PARENT[view][0]}`, CRUMB_PARENT[view][1]]);
+    let here = TITLES[view] || "";
+    if (view === "emission") here = emissions[rest[0]].name;
+    if ((view === "tv" || view === "radio") && state[view]) {
+      trail.push([`#${view}`, TITLES[view]]);
+      here = state[view].title;
+    }
+    const ol = h("ol", {});
+    for (const [href, label] of trail) ol.append(h("li", {}, h("a", { href }, label)));
+    ol.append(h("li", {}, h("span", { "aria-current": "page" }, here)));
+    nav.append(ol);
+  }
+
+  // ---------- Retour en haut ----------
+  function setupToTop() {
+    const btn = $("totop");
+    let ticking = false;
+    window.addEventListener(
+      "scroll",
+      () => {
+        if (ticking) return;
+        ticking = true;
+        requestAnimationFrame(() => {
+          btn.hidden = window.scrollY < 700;
+          ticking = false;
+        });
+      },
+      { passive: true }
+    );
+    btn.addEventListener("click", () => {
+      window.scrollTo({ top: 0, behavior: prefs.motion ? "auto" : "smooth" });
+      $("main").focus({ preventScroll: true });
+    });
+  }
+
+  // ---------- Données structurées des épisodes (référencement) ----------
+  function addStructuredData() {
+    const items = episodes.filter(isPublished).map((ep) => {
+      const em = emissions[ep.emission] || {};
+      const d = dateOf(ep);
+      const base = {
+        name: ep.title,
+        description: text(ep.description) || text(em.concept),
+        uploadDate: d ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}` : undefined,
+        url: location.href.split("#")[0] + episodeHref(ep),
+        inLanguage: "fr",
+        partOfSeries: em.name ? { "@type": "CreativeWorkSeries", name: em.name } : undefined,
+      };
+      return ep.videoUrl
+        ? { "@type": "VideoObject", ...base, contentUrl: ep.videoUrl, thumbnailUrl: ep.posterUrl || undefined, duration: ep.minutes ? `PT${ep.minutes}M` : undefined }
+        : { "@type": "PodcastEpisode", ...base, associatedMedia: { "@type": "MediaObject", contentUrl: ep.audioUrl } };
+    });
+    if (!items.length) return;
+    const node = document.createElement("script");
+    node.type = "application/ld+json";
+    node.textContent = JSON.stringify({ "@context": "https://schema.org", "@graph": items }).replace(/</g, "\\u003c");
+    document.head.append(node);
+  }
+
+  // ---------- Application installable (PWA) ----------
+  function registerServiceWorker() {
+    if (!("serviceWorker" in navigator)) return;
+    const local = location.hostname === "localhost" || location.hostname === "127.0.0.1";
+    if (location.protocol !== "https:" && !local) return;
+    navigator.serviceWorker.register("sw.js").catch(() => {});
+  }
+
   // ---------- Boot ----------
   renderList(tv.list, tvEpisodes, "tv");
   renderList(radio.list, radioEpisodes, "radio");
@@ -1161,7 +1896,23 @@
   renderFooter();
   setupForm($("lab-form"), $("lab-closed"), config.lab, "Student Lab : nouveau projet");
   setupForm($("contact-form"), $("contact-closed"), config.contact, "AFRAM MEDIA : message");
+  applyPrefs();
+  setupPrefs();
+  setupMedias();
+  renderMedias();
+  renderWeek("tv");
+  for (const b of document.querySelectorAll(".gridtabs [role=tab]")) b.addEventListener("click", () => renderWeek(b.dataset.canal));
+  renderContact();
+  renderPub();
+  renderFaq();
+  renderPeople();
+  renderLegal();
+  setupToTop();
+  addStructuredData();
+  renderNext();
+  setMini({});
   route();
+  registerServiceWorker();
 
   window.AFRAM = { episodes, state };
 })();

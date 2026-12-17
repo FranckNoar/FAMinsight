@@ -1,0 +1,16 @@
+{
+  "name": "AFRAM MEDIA — École AFRAM",
+  "short_name": "AFRAM MEDIA",
+  "description": "AFRAM TV, AFRAM RADIO, podcasts et émissions de l'École AFRAM.",
+  "lang": "fr",
+  "start_url": "./#accueil",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#1c1f6e",
+  "theme_color": "#1c1f6e",
+  "icons": [
+    { "src": "assets/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "assets/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "assets/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

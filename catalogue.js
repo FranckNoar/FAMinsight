@@ -253,3 +253,42 @@ window.AFRAM_EVENEMENTS = [];
  * }
  */
 window.AFRAM_PROJETS = [];
+
+/*
+ * Grilles hebdomadaires d'AFRAM TV et d'AFRAM RADIO. Elles servent aussi à
+ * afficher « Programme suivant » dans les lecteurs. Exemple :
+ * { canal: "tv", jour: "lundi", debut: "18:00", fin: "18:30",
+ *   emission: "leadership", animateur: "…", rediffusion: false }
+ */
+window.AFRAM_GRILLE = [];
+
+/*
+ * Équipe et partenaires (page À propos). Exemples :
+ * { nom: "…", role: "Directeur de publication", photo: "assets/equipe/…jpg" }
+ * { nom: "…", type: "Entreprise partenaire", url: "https://…", logo: "assets/partenaires/…png" }
+ * N'ajoutez que des personnes et des partenaires qui ont donné leur accord.
+ */
+window.AFRAM_EQUIPE = [];
+window.AFRAM_PARTENAIRES = [];
+
+// Formats proposés aux annonceurs (page Publicité).
+window.AFRAM_PUB_FORMATS = [
+  { name: "Parrainage d'émission", text: "Votre organisation présente une émission : mention en ouverture et en clôture, sur la fiche de l'émission et dans les podcasts." },
+  { name: "Pré-roll vidéo", text: "Un message court avant les replays d'AFRAM TV, signalé comme publicité." },
+  { name: "Spots radio", text: "Des messages diffusés entre les émissions d'AFRAM RADIO et dans les podcasts." },
+  { name: "Bannières", text: "Des espaces sur le site, à l'accueil et sur les pages des émissions." },
+  { name: "Publireportage identifié", text: "Un reportage consacré à votre organisation, clairement présenté comme un contenu sponsorisé." },
+  { name: "Événement sponsorisé", text: "La couverture et, selon les moyens techniques, la retransmission d'un événement que vous soutenez." }
+];
+
+// Questions fréquentes.
+window.AFRAM_FAQ = [
+  { q: "Comment regarder une émission ?", a: "Ouvrez AFRAM TV, choisissez un épisode dans la liste et lancez la lecture. Les replays restent disponibles dans la page Médias." },
+  { q: "Les vidéos sont-elles sous-titrées ?", a: "Oui, les vidéos publiées sont accompagnées de sous-titres en français. Activez-les avec le bouton des sous-titres du lecteur." },
+  { q: "Puis-je écouter la radio en naviguant sur le site ?", a: "Oui. Le lecteur en bas de l'écran continue de jouer quand vous changez de page." },
+  { q: "Ma connexion est lente. Que faire ?", a: "Ouvrez les Préférences et activez l'économie de données : les vidéos se lancent en basse qualité et rien n'est chargé avant que vous appuyiez sur lecture." },
+  { q: "Comment proposer un projet au Student Lab ?", a: "Remplissez le formulaire de la page Student Lab. Un comité examine les propositions ; les projets retenus sont préparés puis présentés sur le plateau." },
+  { q: "Comment proposer un sujet ou un invité ?", a: "Écrivez-nous depuis la page Contact, en choisissant l'objet « Proposer un sujet ou un invité »." },
+  { q: "Peut-on installer AFRAM MEDIA sur son téléphone ?", a: "Oui. Dans le navigateur de votre téléphone, choisissez « Ajouter à l'écran d'accueil » ou « Installer l'application »." },
+  { q: "Que faites-vous de mes données ?", a: "Le site ne dépose pas de cookies et ne collecte que ce que vous envoyez dans un formulaire. Tout est expliqué dans la politique de confidentialité." }
+];

@@ -23,10 +23,23 @@ window.AFRAM_CONFIG = {
 
   // Flux du direct (HLS .m3u8), scénario B « Studio avec capacité de direct ».
   // Laisser vide tant qu'aucun direct n'est programmé.
+  // backupUrl : flux secondaire de secours, utilisé si le principal coupe.
   live: {
     url: "",
+    backupUrl: "",
     title: "AFRAM TV en direct",
     description: ""
+  },
+
+  // Direct d'AFRAM RADIO (Icecast, AzuraCast…) : adresse du flux MP3/AAC.
+  // statusUrl : adresse publique de l'état du flux, pour afficher le titre
+  //   diffusé, l'animateur, le programme suivant et l'historique. Formats
+  //   reconnus : API « nowplaying » d'AzuraCast, ou status-json.xsl d'Icecast.
+  radio: {
+    url: "",
+    backupUrl: "",
+    statusUrl: "",
+    name: "AFRAM RADIO"
   },
 
   // Formulaires (Student Lab, contact, questions aux invités).
@@ -41,6 +54,19 @@ window.AFRAM_CONFIG = {
   // Adresse qui reçoit les questions du public pour les invités des émissions.
   // Laisser vide pour masquer le bouton « Poser une question ».
   questionsEmail: "",
+
+  // Informations légales et coordonnées (pages Mentions légales, Contact,
+  // Confidentialité). À compléter et faire valider avant la mise en ligne.
+  site: {
+    url: "",                        // adresse définitive, ex. https://media.afram.ga
+    editeur: "École AFRAM",
+    adresse: "Libreville, Gabon",
+    telephone: "",
+    email: "",
+    directeurPublication: "",
+    hebergeur: "",                  // nom et adresse de l'hébergeur
+    conservationMois: 12            // durée de conservation des messages reçus
+  },
 
   // Réseaux sociaux : adresses complètes des pages, affichées en pied de page.
   social: {
