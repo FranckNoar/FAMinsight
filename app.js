@@ -120,7 +120,6 @@
     }
     return /^[A-Za-z0-9_-]{11}$/.test(id) ? id : "";
   }
-  const youtubeThumb = (id) => `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;
 
   const episodes = (window.AFRAM_EPISODES || [])
     .filter((e) => e && validId(e.id))
@@ -135,7 +134,7 @@
       youtubeId: yt,
       audioUrl: safeUrl(e.audio),
       subtitlesUrl: safeUrl(e.subtitles),
-      posterUrl: safeUrl(e.poster) || (yt ? youtubeThumb(yt) : null),
+      posterUrl: safeUrl(e.poster),
       fixedDate: parseDate(e.date),
       domaine: domaines[e.domaine] ? e.domaine : domainByName.get(norm(e.theme)) || "",
       chapters: Array.isArray(e.chapters) ? e.chapters.filter((c) => c && Number.isFinite(c.at) && c.title) : [],
@@ -476,6 +475,12 @@
       state.yt.remove();
       state.yt = null;
     }
+    yt.frame = null;
+    yt.ready = false;
+    yt.pending = false;
+    clearInterval(yt.listenTimer);
+    hideIdent();
+    hideEndCard();
     const v = tv.video;
     v.pause();
     for (const t of Array.from(v.querySelectorAll("track"))) t.remove();
@@ -484,37 +489,179 @@
     v.load();
   }
 
-  // Vidéo hébergée sur YouTube. Rien n'est chargé depuis YouTube tant que le
-  // visiteur n'a pas choisi l'épisode ou cliqué sur « Lire » ; le lecteur
-  // utilise ensuite le domaine youtube-nocookie.com.
+  // Vidéo hébergée sur YouTube, présentée dans l'habillage AFRAM MEDIA :
+  // couverture et commandes propres au site, générique avant la lecture.
+  // Rien n'est chargé depuis YouTube avant que le visiteur lance la vidéo ;
+  // le lecteur est piloté par messages (sans script externe) depuis le
+  // domaine youtube-nocookie.com.
+  const YT_ORIGIN = "https://www.youtube-nocookie.com";
+  const yt = { frame: null, ready: false, pending: false, listenTimer: 0, time: 0, duration: 0, state: -1, muted: false, ui: null };
+
+  function ytCommand(func, args) {
+    if (!yt.frame || !yt.frame.contentWindow) return;
+    yt.frame.contentWindow.postMessage(JSON.stringify({ event: "command", func, args: args || [], id: 1, channel: "widget" }), YT_ORIGIN);
+  }
+
+  window.addEventListener("message", (e) => {
+    if (e.origin !== YT_ORIGIN || !yt.frame || e.source !== yt.frame.contentWindow) return;
+    let data;
+    try {
+      data = typeof e.data === "string" ? JSON.parse(e.data) : e.data;
+    } catch (_) {
+      return;
+    }
+    if (!data || typeof data !== "object") return;
+    if (!yt.ready) {
+      yt.ready = true;
+      clearInterval(yt.listenTimer);
+      if (yt.pending) {
+        yt.pending = false;
+        ytCommand("playVideo");
+      }
+    }
+    const info = data.info && typeof data.info === "object" ? data.info : {};
+    if (Number.isFinite(info.currentTime)) yt.time = info.currentTime;
+    if (Number.isFinite(info.duration) && info.duration > 0) yt.duration = info.duration;
+    if (typeof info.muted === "boolean") yt.muted = info.muted;
+    if (Number.isFinite(info.playerState)) {
+      const was = yt.state;
+      yt.state = info.playerState;
+      if (yt.state === 1) radio.audio.pause();
+      if (yt.state === 0 && was !== 0) showEndCard(state.tv);
+    }
+    renderYtControls();
+  });
+
+  const fmtTime = (t) => {
+    t = Math.max(0, Math.floor(t || 0));
+    const m = Math.floor(t / 60);
+    return `${m}:${String(t % 60).padStart(2, "0")}`;
+  };
+
+  function renderYtControls() {
+    const ui = yt.ui;
+    if (!ui) return;
+    const playing = yt.state === 1 || yt.state === 3;
+    ui.play.textContent = playing ? "❚❚" : "▶";
+    ui.play.setAttribute("aria-label", playing ? "Pause" : "Lecture");
+    ui.mute.textContent = yt.muted ? "🔇" : "🔊";
+    ui.mute.setAttribute("aria-label", yt.muted ? "Rétablir le son" : "Couper le son");
+    if (!ui.seeking) {
+      ui.seek.max = String(Math.max(1, Math.round(yt.duration)));
+      ui.seek.value = String(Math.round(yt.time));
+    }
+    ui.time.textContent = `${fmtTime(yt.time)} / ${fmtTime(yt.duration)}`;
+  }
+
+  function ytToggle() {
+    if (!yt.frame) return;
+    if (yt.state === 1 || yt.state === 3) ytCommand("pauseVideo");
+    else ytCommand("playVideo");
+  }
+  function ytMute() {
+    if (!yt.frame) return;
+    ytCommand(yt.muted ? "unMute" : "mute");
+    yt.muted = !yt.muted;
+    renderYtControls();
+  }
+  function screenFullscreen() {
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    else if ($("tv-screen").requestFullscreen) $("tv-screen").requestFullscreen().catch(() => {});
+  }
+
   function loadYoutube(ep, autoplay) {
     tv.placeholder.hidden = true;
     tv.video.hidden = true;
-    const frame = h("div", { class: "yt" });
-    state.yt = frame;
-    tv.video.after(frame);
+    const box = h("div", { class: "yt" });
+    state.yt = box;
+    tv.video.after(box);
     $("tv-pip").hidden = true;
+    const token = state.token;
+    const em = emissions[ep.emission] || {};
+
     const start = () => {
       radio.audio.pause();
-      const src = `https://www.youtube-nocookie.com/embed/${ep.youtubeId}?autoplay=1&rel=0&playsinline=1&hl=fr`;
-      fill(frame, [
-        h("iframe", {
-          src,
-          title: ep.title || "Vidéo",
-          allow: "autoplay; encrypted-media; picture-in-picture; fullscreen",
-          allowfullscreen: true,
-          referrerpolicy: "strict-origin-when-cross-origin",
-        }),
+      state.identFor = ep;
+      const params = new URLSearchParams({
+        enablejsapi: "1",
+        origin: location.origin,
+        controls: "0",
+        disablekb: "1",
+        fs: "0",
+        rel: "0",
+        iv_load_policy: "3",
+        playsinline: "1",
+        hl: "fr",
+        cc_lang_pref: "fr",
+      });
+      const frame = h("iframe", {
+        src: `${YT_ORIGIN}/embed/${ep.youtubeId}?${params}`,
+        title: ep.title || "Vidéo",
+        allow: "autoplay; encrypted-media",
+        referrerpolicy: "strict-origin-when-cross-origin",
+        tabindex: "-1",
+      });
+      // YouTube answers once told we are listening; ask until it does.
+      frame.addEventListener("load", () => {
+        const listen = () => frame.contentWindow && frame.contentWindow.postMessage(JSON.stringify({ event: "listening", id: 1, channel: "widget" }), YT_ORIGIN);
+        listen();
+        clearInterval(yt.listenTimer);
+        yt.listenTimer = setInterval(() => (yt.ready ? clearInterval(yt.listenTimer) : listen()), 400);
+      });
+      yt.frame = frame;
+      yt.ready = false;
+      yt.state = -1;
+      yt.time = 0;
+      yt.duration = 0;
+
+      const seek = h("input", { class: "ytc__seek", type: "range", min: "0", max: "1", step: "1", value: "0", "aria-label": "Position dans la vidéo" });
+      const ui = {
+        play: h("button", { class: "ytc__btn", type: "button", onclick: ytToggle }, "▶"),
+        mute: h("button", { class: "ytc__btn", type: "button", onclick: ytMute }, "🔊"),
+        time: h("span", { class: "ytc__time" }, "0:00 / 0:00"),
+        seek,
+        seeking: false,
+      };
+      seek.addEventListener("input", () => (ui.seeking = true));
+      seek.addEventListener("change", () => {
+        ui.seeking = false;
+        yt.time = Number(seek.value);
+        ytCommand("seekTo", [yt.time, true]);
+        renderYtControls();
+      });
+      yt.ui = ui;
+      fill(box, [
+        frame,
+        // Clicks on the picture play or pause, as on the site's own player.
+        h("div", { class: "yt__shield", onclick: ytToggle, ondblclick: screenFullscreen }),
+        h(
+          "div",
+          { class: "ytc" },
+          ui.play,
+          ui.seek,
+          ui.time,
+          ui.mute,
+          h("button", { class: "ytc__btn", type: "button", onclick: screenFullscreen, "aria-label": "Plein écran" }, "⛶")
+        ),
       ]);
+      renderYtControls();
+      playIdent(ep, token).then((ok) => {
+        if (!ok) return;
+        if (yt.ready) ytCommand("playVideo");
+        else yt.pending = true;
+      });
     };
     if (autoplay) return start();
-    fill(frame, [
+    fill(box, [
       h(
         "button",
-        { class: "yt__cover", type: "button", onclick: start, "aria-label": `Lire « ${ep.title} » (vidéo YouTube)` },
-        h("img", { src: ep.posterUrl, alt: "", decoding: "async", onerror: (e) => (e.target.hidden = true) }),
+        { class: "yt__cover", type: "button", onclick: start, "aria-label": `Lire « ${ep.title} »` },
+        ep.posterUrl ? h("img", { src: ep.posterUrl, alt: "", decoding: "async", onerror: (e) => (e.target.hidden = true) }) : null,
+        h("img", { class: "yt__logo", src: "assets/afram-logo.png", alt: "" }),
+        h("span", { class: "yt__brand" }, "AFRAM ", h("span", {}, "MEDIA")),
         h("span", { class: "yt__play", "aria-hidden": "true" }, "▶"),
-        h("span", { class: "yt__note" }, "Vidéo hébergée sur YouTube")
+        h("span", { class: "yt__show" }, em.name || "AFRAM TV"),
+        h("span", { class: "yt__title" }, ep.title)
       ),
     ]);
   }
@@ -591,7 +738,7 @@
           if (token !== state.token) return;
           if (prefs.datasaver) hls.autoLevelCapping = lowLevel(hls.levels);
           renderQuality(hls);
-          if (autoplay) play(tv.video, token);
+          if (autoplay) startTv(ep, token, !!urlOverride);
         });
         hls.loadSource(url);
         hls.attachMedia(tv.video);
@@ -600,8 +747,132 @@
       if (!nativeHls) return tvStatus("Ce navigateur ne peut pas lire ce flux.");
     }
     tv.video.src = url;
-    if (autoplay) play(tv.video, token);
+    if (autoplay) startTv(ep, token, !!urlOverride);
   }
+
+  // ---------- Habillage AFRAM MEDIA : générique et carton de fin ----------
+  const ident = h(
+    "div",
+    { class: "ident", hidden: true },
+    h("div", { class: "ident__sweep", "aria-hidden": "true" }, h("span"), h("span"), h("span")),
+    h(
+      "div",
+      { class: "ident__brand" },
+      h("img", { class: "ident__logo", src: "assets/afram-logo.png", alt: "" }),
+      h("p", { class: "ident__name" }, "AFRAM ", h("span", {}, "MEDIA")),
+      h("p", { class: "ident__channel" }, "AFRAM TV"),
+      h("p", { class: "ident__tag" }, "The knowledge. The ideas. The future.")
+    ),
+    h("p", { class: "ident__title" })
+  );
+  ident.setAttribute("role", "img");
+  ident.setAttribute("aria-label", "AFRAM MEDIA");
+  $("tv-screen").append(ident);
+  let identDone = null;
+  ident.addEventListener("click", () => identDone && identDone());
+
+  function hideIdent() {
+    ident.hidden = true;
+    ident.classList.remove("is-on");
+    if (identDone) identDone(false);
+  }
+
+  // Plays the AFRAM MEDIA ident over the screen; resolves true when it ends
+  // (or is clicked), false if the episode changed meanwhile.
+  function playIdent(ep, token) {
+    if (identDone) identDone(false);
+    ident.querySelector(".ident__title").textContent = ep && !ep.live ? ep.title : "En direct";
+    ident.hidden = false;
+    ident.classList.remove("is-on");
+    void ident.offsetWidth; // restart the animation
+    ident.classList.add("is-on");
+    const ms = prefs.motion || matchMedia("(prefers-reduced-motion: reduce)").matches ? 1200 : 3200;
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => identDone(true), ms);
+      identDone = (ok = true) => {
+        clearTimeout(timer);
+        identDone = null;
+        ident.classList.add("is-out");
+        setTimeout(() => {
+          ident.hidden = true;
+          ident.classList.remove("is-on", "is-out");
+        }, 350);
+        resolve(ok && token === state.token);
+      };
+    });
+  }
+
+  // First play of an episode: ident, then the video. Reconnections skip it.
+  function startTv(ep, token, skipIdent) {
+    state.identFor = ep;
+    if (skipIdent) return play(tv.video, token);
+    playIdent(ep, token).then((ok) => ok && play(tv.video, token));
+  }
+
+  // Native play button pressed on a video that has not had its ident yet.
+  tv.video.addEventListener("play", () => {
+    const ep = state.tv;
+    if (!ep || state.identFor === ep || ep.live) return;
+    state.identFor = ep;
+    tv.video.pause();
+    const token = state.token;
+    playIdent(ep, token).then((ok) => ok && play(tv.video, token));
+  });
+
+  const endCard = h("div", { class: "endcard", hidden: true });
+  $("tv-screen").append(endCard);
+  function hideEndCard() {
+    clearInterval(state.endTimer);
+    endCard.hidden = true;
+    endCard.textContent = "";
+  }
+
+  function nextPlayable(ep) {
+    const list = tvEpisodes.filter((e) => e.videoUrl || e.youtubeId);
+    const i = list.indexOf(ep);
+    return i >= 0 ? list[i + 1] || null : null;
+  }
+
+  // End of an episode: AFRAM MEDIA card, then the next episode after a countdown.
+  function showEndCard(ep) {
+    if (!ep || ep.live || state.tv !== ep) return;
+    hideEndCard();
+    const next = nextPlayable(ep);
+    let left = 8;
+    const count = h("span", { class: "endcard__count" }, String(left));
+    const goNext = () => {
+      hideEndCard();
+      select("tv", next.id, true);
+      history.replaceState(null, "", `#tv/${next.id}`);
+    };
+    fill(endCard, [
+      h("img", { class: "endcard__logo", src: "assets/afram-logo.png", alt: "" }),
+      h("p", { class: "endcard__brand" }, "AFRAM ", h("span", {}, "MEDIA")),
+      next
+        ? h(
+            "div",
+            { class: "endcard__next" },
+            h("p", { class: "endcard__label" }, "À suivre dans ", count, " s"),
+            h("p", { class: "endcard__title" }, next.title),
+            h(
+              "p",
+              { class: "endcard__actions" },
+              h("button", { class: "btn btn--yellow", type: "button", onclick: goNext }, "Regarder maintenant"),
+              h("button", { class: "btn btn--light", type: "button", onclick: hideEndCard }, "Annuler")
+            )
+          )
+        : h("p", { class: "endcard__label" }, "Merci d'avoir regardé AFRAM TV."),
+    ]);
+    endCard.hidden = false;
+    if (next) {
+      state.endTimer = setInterval(() => {
+        left -= 1;
+        count.textContent = String(left);
+        if (left <= 0) goNext();
+      }, 1000);
+    }
+  }
+  tv.video.addEventListener("ended", () => showEndCard(state.tv));
 
   // Highest level at or below 480p, for the data saver.
   function lowLevel(levels) {
@@ -1312,10 +1583,16 @@
     if (state.view !== "tv" && state.view !== "radio") return;
     const media = state.view === "tv" ? tv.video : radio.audio;
     const hasMedia = !!media.getAttribute("src") || (state.view === "tv" && !!state.hls);
+    const ytOn = state.view === "tv" && !!yt.frame;
 
     switch (e.key) {
       case " ":
         if (t && (t.tagName === "BUTTON" || t.tagName === "A" || t.tagName === "VIDEO" || t.tagName === "AUDIO")) return;
+        if (ytOn) {
+          e.preventDefault();
+          ytToggle();
+          return;
+        }
         if (!hasMedia) return;
         e.preventDefault();
         if (media.paused) media.play().catch(() => {});
@@ -1323,7 +1600,8 @@
         break;
       case "m":
       case "M":
-        media.muted = !media.muted;
+        if (ytOn) ytMute();
+        else media.muted = !media.muted;
         break;
       case "f":
       case "F":
@@ -1821,7 +2099,7 @@
           h("li", {}, h("strong", {}, "Préférences d'affichage : "), "thème, économie de données, animations et volume, enregistrés sur votre appareil uniquement. Elles ne nous sont jamais transmises.")
         ),
         h("p", {}, "Le site ne dépose pas de cookies, ne mesure pas l'audience et n'affiche pas de publicité ciblée. Si cela change, cette page sera mise à jour avant."),
-        h("p", {}, "Certaines vidéos sont hébergées sur YouTube (Google). Leur image d'aperçu est chargée depuis les serveurs de YouTube ; la vidéo elle-même ne l'est que lorsque vous lancez la lecture, en mode « confidentialité renforcée » (youtube-nocookie.com). YouTube applique alors ses propres règles : policies.google.com/privacy.")
+        h("p", {}, "Certaines vidéos sont hébergées sur YouTube (Google). Rien n'est chargé depuis YouTube tant que vous ne lancez pas la lecture ; la vidéo est alors lue en mode « confidentialité renforcée » (youtube-nocookie.com) et YouTube applique ses propres règles : policies.google.com/privacy.")
       ),
       ...section(
         "Destinataires",
@@ -1938,7 +2216,7 @@
         partOfSeries: em.name ? { "@type": "CreativeWorkSeries", name: em.name } : undefined,
       };
       if (ep.youtubeId && !ep.videoUrl) {
-        return { "@type": "VideoObject", ...base, embedUrl: `https://www.youtube-nocookie.com/embed/${ep.youtubeId}`, thumbnailUrl: ep.posterUrl, duration: ep.minutes ? `PT${ep.minutes}M` : undefined };
+        return { "@type": "VideoObject", ...base, embedUrl: `https://www.youtube-nocookie.com/embed/${ep.youtubeId}`, thumbnailUrl: ep.posterUrl || undefined, duration: ep.minutes ? `PT${ep.minutes}M` : undefined };
       }
       return ep.videoUrl
         ? { "@type": "VideoObject", ...base, contentUrl: ep.videoUrl, thumbnailUrl: ep.posterUrl || undefined, duration: ep.minutes ? `PT${ep.minutes}M` : undefined }

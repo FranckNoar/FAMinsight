@@ -76,7 +76,9 @@ Un épisode sans fichier apparaît « À venir » et ne peut pas être lu.
 
 La publication suit le circuit prévu : fiche sources, accord des invités, vérification par l'enseignant, validation par le référent de l'école.
 
-**Vidéos YouTube.** Le lecteur YouTube (mode « confidentialité renforcée ») ne se charge que lorsque le visiteur lance la vidéo ; seule l'image d'aperçu vient de YouTube avant. Pour une vidéo publiée par une autre chaîne, l'intégrer est permis par YouTube, mais mieux vaut prévenir son auteur, et la créditer avec `source`.
+**Habillage.** Chaque vidéo s'ouvre sur le générique animé AFRAM MEDIA (titre de l'épisode compris) et se termine sur un carton « À suivre » qui enchaîne l'épisode suivant après 8 secondes. Le générique se passe d'un clic et se raccourcit si le visiteur a choisi « animations réduites ».
+
+**Vidéos YouTube.** Elles sont présentées avec une couverture et des commandes aux couleurs d'AFRAM MEDIA. Rien n'est chargé depuis YouTube avant que le visiteur lance la vidéo (mode « confidentialité renforcée »). YouTube peut encore afficher brièvement son propre logo dans l'image : seul un fichier hébergé par l'école (MP4 ou flux HLS) l'évite complètement. Pour une vidéo publiée par une autre chaîne, l'intégrer est permis par YouTube, mais mieux vaut prévenir son auteur, et la créditer avec `source`.
 
 **Sous-titres.** Si les sous-titres sont sur un autre serveur que le site, ce serveur doit autoriser l'accès (en-tête `Access-Control-Allow-Origin`), pour le `.vtt` **et** pour la vidéo. Le plus simple : tout mettre dans `media/`.
 
