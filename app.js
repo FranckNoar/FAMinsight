@@ -99,21 +99,48 @@
 
   const domainByName = new Map(Object.entries(domaines).map(([k, d]) => [norm(d.name), k]));
 
+  // Identifiant d'une vidéo YouTube, depuis l'identifiant seul ou un lien
+  // youtube.com/watch?v=…, youtu.be/…, /shorts/…, /embed/… ou /live/….
+  function youtubeId(value) {
+    const raw = text(value).trim();
+    if (/^[A-Za-z0-9_-]{11}$/.test(raw)) return raw;
+    let u;
+    try {
+      u = new URL(raw);
+    } catch (_) {
+      return "";
+    }
+    if (u.protocol !== "https:") return "";
+    const host = u.hostname.replace(/^(www\.|m\.)/, "");
+    let id = "";
+    if (host === "youtu.be") id = u.pathname.slice(1).split("/")[0];
+    else if (host === "youtube.com" || host === "youtube-nocookie.com") {
+      const m = u.pathname.match(/^\/(?:shorts|embed|live)\/([^/]+)/);
+      id = m ? m[1] : u.searchParams.get("v") || "";
+    }
+    return /^[A-Za-z0-9_-]{11}$/.test(id) ? id : "";
+  }
+  const youtubeThumb = (id) => `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;
+
   const episodes = (window.AFRAM_EPISODES || [])
     .filter((e) => e && validId(e.id))
-    .map((e) => ({
+    .map((e) => {
+      const yt = youtubeId(e.youtube);
+      return {
       ...e,
       title: text(e.title),
-      hasVideoSlot: Object.prototype.hasOwnProperty.call(e, "video"),
+      hasVideoSlot: Object.prototype.hasOwnProperty.call(e, "video") || !!yt,
       hasAudioSlot: Object.prototype.hasOwnProperty.call(e, "audio"),
       videoUrl: safeUrl(e.video),
+      youtubeId: yt,
       audioUrl: safeUrl(e.audio),
       subtitlesUrl: safeUrl(e.subtitles),
-      posterUrl: safeUrl(e.poster),
+      posterUrl: safeUrl(e.poster) || (yt ? youtubeThumb(yt) : null),
       fixedDate: parseDate(e.date),
       domaine: domaines[e.domaine] ? e.domaine : domainByName.get(norm(e.theme)) || "",
       chapters: Array.isArray(e.chapters) ? e.chapters.filter((c) => c && Number.isFinite(c.at) && c.title) : [],
-    }));
+      };
+    });
 
   const liveCfg = config.live || {};
   const liveUrl = safeUrl(liveCfg.url);
@@ -144,7 +171,7 @@
       }
     : null;
 
-  const isPublished = (e) => !!(e.videoUrl || e.audioUrl);
+  const isPublished = (e) => !!(e.videoUrl || e.youtubeId || e.audioUrl);
   const episodeHref = (e) => (e.hasVideoSlot ? `#tv/${e.id}` : `#radio/${e.id}`);
   const episodesOf = (key) => episodes.filter((e) => e.emission === key);
 
@@ -160,6 +187,7 @@
     if (ep.live) return "En direct";
     const d = dateOf(ep);
     if (ep.fixedDate) return fmtDate(d, true);
+    if (!ep.week) return ep.youtubeId ? "Vidéo" : "";
     const parts = [`Semaine ${ep.week}`, ep.day];
     if (d) parts[1] = fmtDate(d);
     return parts.join(" · ");
@@ -270,7 +298,7 @@
   // ---------- Rendering: player lists ----------
   function episodeItem(ep, view) {
     const emission = emissions[ep.emission] || {};
-    const available = ep.live || (view === "tv" ? ep.videoUrl : ep.audioUrl);
+    const available = ep.live || (view === "tv" ? ep.videoUrl || ep.youtubeId : ep.audioUrl);
     const meta = ep.live ? "En direct" : ep.week ? `S${ep.week} · ${ep.day}${ep.minutes ? ` · ${ep.minutes} min` : ""}` : `${whenText(ep)}${ep.minutes ? ` · ${ep.minutes} min` : ""}`;
     return h(
       "li",
@@ -347,9 +375,9 @@
     const meta = h(
       "p",
       { class: "details__meta" },
-      whenText(ep),
-      ep.minutes ? ` · ${ep.minutes} min` : "",
-      ep.guest ? ` · Invité : ${ep.guest}` : ""
+      [whenText(ep), ep.minutes ? `${ep.minutes} min` : "", ep.guest ? `Invité : ${ep.guest}` : "", text(ep.source) ? `Source : ${text(ep.source)}` : ""]
+        .filter(Boolean)
+        .join(" · ")
     );
 
     container.append(tags, h("h2", { class: "details__title" }, ep.title), meta);
@@ -444,12 +472,51 @@
       }
       state.hls = null;
     }
+    if (state.yt) {
+      state.yt.remove();
+      state.yt = null;
+    }
     const v = tv.video;
     v.pause();
     for (const t of Array.from(v.querySelectorAll("track"))) t.remove();
     v.removeAttribute("src");
     v.removeAttribute("poster");
     v.load();
+  }
+
+  // Vidéo hébergée sur YouTube. Rien n'est chargé depuis YouTube tant que le
+  // visiteur n'a pas choisi l'épisode ou cliqué sur « Lire » ; le lecteur
+  // utilise ensuite le domaine youtube-nocookie.com.
+  function loadYoutube(ep, autoplay) {
+    tv.placeholder.hidden = true;
+    tv.video.hidden = true;
+    const frame = h("div", { class: "yt" });
+    state.yt = frame;
+    tv.video.after(frame);
+    $("tv-pip").hidden = true;
+    const start = () => {
+      radio.audio.pause();
+      const src = `https://www.youtube-nocookie.com/embed/${ep.youtubeId}?autoplay=1&rel=0&playsinline=1&hl=fr`;
+      fill(frame, [
+        h("iframe", {
+          src,
+          title: ep.title || "Vidéo",
+          allow: "autoplay; encrypted-media; picture-in-picture; fullscreen",
+          allowfullscreen: true,
+          referrerpolicy: "strict-origin-when-cross-origin",
+        }),
+      ]);
+    };
+    if (autoplay) return start();
+    fill(frame, [
+      h(
+        "button",
+        { class: "yt__cover", type: "button", onclick: start, "aria-label": `Lire « ${ep.title} » (vidéo YouTube)` },
+        h("img", { src: ep.posterUrl, alt: "", decoding: "async", onerror: (e) => (e.target.hidden = true) }),
+        h("span", { class: "yt__play", "aria-hidden": "true" }, "▶"),
+        h("span", { class: "yt__note" }, "Vidéo hébergée sur YouTube")
+      ),
+    ]);
   }
 
   function play(media, token) {
@@ -476,6 +543,7 @@
     const url = urlOverride || ep.videoUrl;
     tv.video.preload = prefs.datasaver ? "none" : "metadata";
     updatePip();
+    if (!url && ep.youtubeId) return loadYoutube(ep, autoplay);
     if (!url) {
       tv.placeholder.hidden = false;
       tv.placeholderText.textContent = soonText(ep);
@@ -652,7 +720,7 @@
 
   // ---------- Selection ----------
   function defaultEpisode(view) {
-    if (view === "tv") return live || tvEpisodes.find((e) => e.videoUrl) || tvEpisodes[0];
+    if (view === "tv") return live || tvEpisodes.find((e) => e.videoUrl || e.youtubeId) || tvEpisodes[0];
     return radioLive || radioEpisodes.find((e) => e.audioUrl) || radioEpisodes[0];
   }
 
@@ -1752,7 +1820,8 @@
           h("li", {}, h("strong", {}, "Formulaire de contact : "), "nom, e-mail, objet et message. Finalité : vous répondre."),
           h("li", {}, h("strong", {}, "Préférences d'affichage : "), "thème, économie de données, animations et volume, enregistrés sur votre appareil uniquement. Elles ne nous sont jamais transmises.")
         ),
-        h("p", {}, "Le site ne dépose pas de cookies, ne mesure pas l'audience et n'affiche pas de publicité ciblée. Si cela change, cette page sera mise à jour avant.")
+        h("p", {}, "Le site ne dépose pas de cookies, ne mesure pas l'audience et n'affiche pas de publicité ciblée. Si cela change, cette page sera mise à jour avant."),
+        h("p", {}, "Certaines vidéos sont hébergées sur YouTube (Google). Leur image d'aperçu est chargée depuis les serveurs de YouTube ; la vidéo elle-même ne l'est que lorsque vous lancez la lecture, en mode « confidentialité renforcée » (youtube-nocookie.com). YouTube applique alors ses propres règles : policies.google.com/privacy.")
       ),
       ...section(
         "Destinataires",
@@ -1774,6 +1843,10 @@
 
     fill($("cookies-body"), [
       h("p", { class: "lead" }, "Le site AFRAM MEDIA ne dépose aucun cookie. Aucun bandeau de consentement n'est donc nécessaire."),
+      ...section(
+        "Vidéos YouTube",
+        h("p", {}, "Certaines émissions sont lues dans un lecteur YouTube, en mode « confidentialité renforcée ». Ce lecteur n'est chargé que lorsque vous lancez la vidéo. YouTube peut alors enregistrer des informations sur votre appareil, selon ses propres règles.")
+      ),
       ...section(
         "Ce qui est enregistré sur votre appareil",
         h("p", {}, "Vos préférences (thème, économie de données, animations, volume de la radio) sont gardées dans le stockage local de votre navigateur, sous le nom « afram-prefs ». Elles ne quittent pas votre appareil."),
@@ -1864,6 +1937,9 @@
         inLanguage: "fr",
         partOfSeries: em.name ? { "@type": "CreativeWorkSeries", name: em.name } : undefined,
       };
+      if (ep.youtubeId && !ep.videoUrl) {
+        return { "@type": "VideoObject", ...base, embedUrl: `https://www.youtube-nocookie.com/embed/${ep.youtubeId}`, thumbnailUrl: ep.posterUrl, duration: ep.minutes ? `PT${ep.minutes}M` : undefined };
+      }
       return ep.videoUrl
         ? { "@type": "VideoObject", ...base, contentUrl: ep.videoUrl, thumbnailUrl: ep.posterUrl || undefined, duration: ep.minutes ? `PT${ep.minutes}M` : undefined }
         : { "@type": "PodcastEpisode", ...base, associatedMedia: { "@type": "MediaObject", contentUrl: ep.audioUrl } };

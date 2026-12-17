@@ -15,6 +15,9 @@
  * Un épisode hors du mois pilote prend une date au lieu de week/day :
  *   { id: "ceo-01", emission: "ceo", date: "2027-02-10", minutes: 30,
  *     title: "…", guest: "…", description: "…", video: "media/ceo-01.mp4" }
+ *
+ * Une vidéo hébergée sur YouTube prend « youtube » (lien ou identifiant)
+ * au lieu de « video ». Indiquez la chaîne d'origine dans « source ».
  */
 window.AFRAM_CONFIG = {
   // Date du premier lundi du mois pilote (AAAA-MM-JJ), ou null tant qu'elle
@@ -194,5 +197,23 @@ window.AFRAM_EPISODES = [
     description: "Deux invités échangent autour du réemploi informatique : réparation, coût, confidentialité et recyclage.",
     video: "", subtitles: "", poster: "",
     audio: ""
-  }
+  },
+
+  // Vidéos sur l'École AFRAM publiées sur YouTube par d'autres chaînes.
+  { id: "yt-art-oratoire", emission: "campusmag", youtube: "cwJNY1e_LEE",
+    title: "Finale du concours d'art oratoire du Bureau des étudiants",
+    source: "Télévision Régionale",
+    description: "La finale du concours d'art oratoire organisé par le Bureau des étudiants d'AFRAM." },
+  { id: "yt-wila", emission: "campusmag", youtube: "35bhzqAeTZA",
+    title: "Reportage : WILA Gabon à AFRAM",
+    source: "PERALPH FILMS",
+    description: "Reportage sur la venue de WILA Gabon à l'École AFRAM." },
+  { id: "yt-open-house", emission: "campusmag", youtube: "nnYKGw3kR5g",
+    title: "Open House AFRAM",
+    source: "UBA Gabon",
+    description: "Les portes ouvertes de l'École AFRAM." },
+  { id: "yt-presentation", emission: "campusmag", youtube: "O44u0LVvFb4",
+    title: "Académie Franco-Américaine de Management (AFRAM)",
+    source: "FITZGERALD John",
+    description: "Présentation de l'Académie Franco-Américaine de Management." }
 ];

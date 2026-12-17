@@ -62,6 +62,7 @@ Un épisode sans fichier apparaît « À venir » et ne peut pas être lu.
    | `subtitles` | sous-titres de la vidéo   | WebVTT `.vtt`                   |
    | `poster`    | image avant lecture       | JPG, PNG (facultatif)           |
    | `audio`     | AFRAM RADIO et podcast    | MP3, M4A, OGG                   |
+   | `youtube`   | vidéo hébergée sur YouTube (au lieu de `video`) | lien ou identifiant YouTube ; ajouter `source` (chaîne d'origine) |
 
 3. Pour un nouvel épisode hors du mois pilote, ajouter une entrée avec une **date** :
 
@@ -74,6 +75,8 @@ Un épisode sans fichier apparaît « À venir » et ne peut pas être lu.
    `emission` est la clé d'une émission de `catalogue.js` (`ceo`, `startup`, `jobready`…). L'épisode apparaît alors dans AFRAM TV ou RADIO, sur la fiche de l'émission, dans son espace (Talks, Student Lab…) et à la une.
 
 La publication suit le circuit prévu : fiche sources, accord des invités, vérification par l'enseignant, validation par le référent de l'école.
+
+**Vidéos YouTube.** Le lecteur YouTube (mode « confidentialité renforcée ») ne se charge que lorsque le visiteur lance la vidéo ; seule l'image d'aperçu vient de YouTube avant. Pour une vidéo publiée par une autre chaîne, l'intégrer est permis par YouTube, mais mieux vaut prévenir son auteur, et la créditer avec `source`.
 
 **Sous-titres.** Si les sous-titres sont sur un autre serveur que le site, ce serveur doit autoriser l'accès (en-tête `Access-Control-Allow-Origin`), pour le `.vtt` **et** pour la vidéo. Le plus simple : tout mettre dans `media/`.
 
